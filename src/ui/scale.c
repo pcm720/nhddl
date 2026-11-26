@@ -4,12 +4,15 @@
 // Copyright 2010, Volca
 
 #include "ui/scale.h"
+#include "dprintf.h"
 #include "gsInit.h"
 #include <fcntl.h>
 #include <gsKit.h>
 #include <kernel.h>
+#include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
+#include <syscallnr.h>
 #include <unistd.h>
 
 static int displayWidth;
@@ -45,6 +48,9 @@ static const struct ScaleVMode scaleVModeTable[] = {
     {GS_MODE_DTV_720P, 1280, 720, GS_NONINTERLACED, GS_FRAME, 1, 1, ASPECT_16_9, 60},
     {-1, 640, 448, 0, 0, 1, 1, ASPECT_4_3},
 };
+
+// Points to the original SetGsCrt syscall handler on consoles that do not support 576p natively
+static void (*origSetGsCrt)(int16_t interlace, int16_t pal_ntsc, int16_t field) = NULL;
 
 static void getPARForMode(int mode, int *outPar1, int *outPar2, int *outRatio) {
   int i;
@@ -114,16 +120,34 @@ static int checkROMVER(void) {
   return cached;
 }
 
-void scaleFix576pMode(GSGLOBAL *gs) {
-  if (!gs || gs->Mode != GS_MODE_DTV_576P)
-    return;
-  if (!checkROMVER())
-    return;
+// Workaround for earlier consoles that do not support 576p natively
+// Based on Neutrino GSM
+void fixedSetGsCrt(int16_t interlace, int16_t pal_ntsc, int16_t field) {
   // Configure DVE/CRTC for 480p, then override SYNCH for 576p timings.
-  SetGsCrt(GS_NONINTERLACED, GS_MODE_DTV_480P, GS_FRAME);
+  origSetGsCrt(GS_NONINTERLACED, GS_MODE_DTV_480P, GS_FRAME);
   *GS_SYNCH1 = 0x000402E02003C827ULL;
   *GS_SYNCH2 = 0x000000000019CA67ULL;
   *GS_SYNCV = 0x00A9000002700005ULL;
+}
+
+void scaleFix576pMode(GSGLOBAL *gs) {
+  if (origSetGsCrt || !gs || gs->Mode != GS_MODE_DTV_576P)
+    return;
+  if (!checkROMVER())
+    return;
+
+  DPRINTF("ui/scale: replacing SetGsCrt\n");
+  origSetGsCrt = GetSyscallHandler(__NR_SetGsCrt);
+  SetSyscall(__NR_SetGsCrt, (void *)fixedSetGsCrt);
+}
+
+void scaleRestore576pMode() {
+  if (!origSetGsCrt)
+    return;
+
+  DPRINTF("ui/scale: restoring SetGsCrt\n");
+  SetSyscall(__NR_SetGsCrt, origSetGsCrt);
+  origSetGsCrt = NULL;
 }
 
 void scaleUpdate(GSGLOBAL *gs) {

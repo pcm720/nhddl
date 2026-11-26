@@ -21,6 +21,8 @@ void scaleApplyVMode(GSGLOBAL *gs, VModeType v);
 
 // On ROMVER < 2.10, SetGsCrt as 480p then poke SYNCH registers (the kernel lacks native 576p support)
 void scaleFix576pMode(GSGLOBAL *gs);
+// Restores the original SetGsCrt syscall
+void scaleRestore576pMode();
 
 // Call after setting gs->Mode, Width, Height, Interlace, Field. Computes scale and PAR for font/UI.
 void scaleUpdate(GSGLOBAL *gs);

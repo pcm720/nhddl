@@ -102,8 +102,8 @@ static void initGsScreen(GSGLOBAL *gs, int hires) {
   if (hires)
     gsKit_hires_init_screen(gs, 2);
   else {
-    gsKit_init_screen(gs);
     scaleFix576pMode(gs);
+    gsKit_init_screen(gs);
     gsKit_mode_switch(gs, GS_ONESHOT);
   }
   gsKit_display_buffer(gs);
@@ -156,6 +156,9 @@ static int setupDisplayFromConfig(void) {
 void uiApplyDisplaySettings(void) {
   if (!gsGlobal)
     return;
+
+  if (getVMode() != VMode_576p)
+    scaleRestore576pMode();
 
   int wantHires = (getVMode() == VMode_720p);
   if (wantHires)
