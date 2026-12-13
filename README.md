@@ -70,7 +70,7 @@ To use NHDDL:
 
 - Get the [latest `nhddl.elf`](https://github.com/pcm720/nhddl/releases)
 - Copy `nhddl.elf` to your memory card or storage device wherever you want.
-- _Additional step if you need only some of the available modes or MX4SIO support_:
+- _Additional step if you need only some of the available modes_:
 
 1. Modify `nhddl.cnf` [accordingly](#launcher-configuration-file) and copy it next to `nhddl.elf`.  
    See notes on [the configuration file](#launcher-configuration-file) for more information
@@ -101,23 +101,22 @@ Updating `nhddl.elf` is as simple as replacing `nhddl.elf` with the latest versi
 
 #### ATA (MBR/GPT-formatted HDD with exFAT partition)
 
-To skip all other devices, `device=ata` must be present in `nhddl.cnf`.
+`device=ata` must be present in `nhddl.cnf`.
 
 #### MX4SIO
-
-MX4SIO support requires explicit configuration due to conflicts with memory cards and MMCE devices.  
-`device=mx4sio` must be present in `nhddl.cnf` on **the memory card** for MX4SIO to work.
+ 
+`device=mx4sio` must be present in `nhddl.cnf`.
 
 Note that **MMCE devices will not be available** when this mode is enabled.
 
 #### USB
 
 Using more than one USB mass storage device at the same time is not recommended.
-To skip all other devices, `device=usb` must be present in `nhddl.cnf`.
+`device=usb` must be present in `nhddl.cnf`.
 
 #### UDPFS
 
-To skip all other devices, `device=udpfs` must be present in `nhddl.cnf`.
+`device=udpfs` must be present in `nhddl.cnf`.
 
 UDPFS requires the PS2 IP address. NHDDL fills `ip` from, in order:
 
@@ -140,11 +139,11 @@ Recommended UDPFS server implementations:
 
 #### iLink
 
-To skip all other devices, `device=ilink` must be present in `nhddl.cnf`.
+`device=ilink` must be present in `nhddl.cnf`.
 
 #### MMCE (SD2PSX, MemCard PRO2)
 
-To skip all other devices, `device=mmce` must be present in `nhddl.cnf`.
+`device=mmce` must be present in `nhddl.cnf`.
 
 #### HD Loader (APA-formatted HDD with HDL partitions)
 
@@ -152,7 +151,7 @@ Note that HDL backend **does not support** VMCs and virtual HDDs.
 Cover art, `nhddl.cnf` title options will be loaded from the OPL partition set in
 `hdd0:__common/OPL/conf_hdd.cfg`, with `+OPL` or `__common/OPL` used as a fallback.
 
-To skip all other devices, `device=hdl` must be present in `nhddl.cnf`.
+`device=hdl` must be present in `nhddl.cnf`.
 However, due to how device modules are initialized, this will not improve the initialization times.
 
 ### Storing ISO (MMCE, BDM backends)

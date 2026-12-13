@@ -99,7 +99,8 @@ static ModuleListEntry moduleList[] = {
     INT_MODULE(mcman, Device_Basic, NULL, Device_None),
     INT_MODULE(mcserv, Device_Basic, NULL, Device_None),
     INT_MODULE(freepad, Device_Basic, NULL, Device_None),
-    INT_MODULE(mmceman, Device_MMCE, NULL, Device_MX4SIO), // MMCE driver
+    // MMCE driver
+    INT_MODULE(mmceman, Device_MMCE, NULL, Device_None),
     //
     // Backend modules
     //
@@ -120,7 +121,7 @@ static ModuleListEntry moduleList[] = {
     // USB Mass Storage
     INT_MODULE(usbmass_bd_mini, Device_USB, NULL, Device_None),
     // MX4SIO
-    INT_MODULE(mx4sio_bd_mini, Device_MX4SIO, NULL, Device_MMCE),
+    INT_MODULE(mx4sio_bd_mini, Device_MX4SIO, NULL, Device_None),
     // iLink
     INT_MODULE(iLinkman, Device_iLink, NULL, Device_None),
     // iLink Mass Storage

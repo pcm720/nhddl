@@ -94,8 +94,6 @@ int getRelativePathIdx(char *path) {
 
 // Uses MMCE devctl calls to switch memory card to given title ID
 void mmceMountVMC(char *titleID) {
-  if (isDeviceLoaded(Device_MX4SIO))
-    return;
   if (!isDeviceLoaded(Device_MMCE) && loadDeviceModules(Device_MMCE))
     return;
 

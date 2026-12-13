@@ -282,10 +282,6 @@ static int deviceSelectorIsOn(int index, void *userdata) {
 static void deviceSelectorActivate(int index, View *v, void *userdata) {
   if (index < 0 || index >= deviceCount)
     return;
-  if (deviceTypes[index] == Device_MMCE)
-    enabledDeviceTypes &= ~Device_MX4SIO;
-  else if (deviceTypes[index] == Device_MX4SIO)
-    enabledDeviceTypes &= ~Device_MMCE;
   enabledDeviceTypes ^= deviceTypes[index];
   uiGetContext()->enabledDevices = enabledDeviceTypes;
 }
