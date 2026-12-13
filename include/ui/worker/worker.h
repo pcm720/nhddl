@@ -37,7 +37,7 @@ void workerStop(void);
 // Request a job only when Idle. Returns 0 on accepted, -1 if busy/invalid.
 // For LoadCover, use workerRequestLoadCover (needs path/texture args).
 int workerRequest(WorkerJobType type);
-int workerRequestLoadCover(const char *path, GSTEXTURE *texture);
+int workerRequestLoadCover(const char *path, GSTEXTURE *texture, uint32_t max_width, uint32_t max_height);
 
 WorkerState workerGetState(void);
 WorkerJobType workerGetJobType(void);

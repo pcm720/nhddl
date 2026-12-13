@@ -26,6 +26,8 @@ static volatile WorkerState s_state = WorkerState_Idle;
 static volatile WorkerJobType s_jobType = WorkerJob_None;
 
 static char s_coverPath[256];
+static uint32_t s_coverMaxWidth = 0;
+static uint32_t s_coverMaxHeight = 0;
 static GSTEXTURE *s_coverTexture = NULL;
 
 static WorkerResult s_result;
@@ -82,8 +84,8 @@ static void runLoadCover(void) {
     }
     return;
   }
-  // Decode only; UI thread binds before draw. Missing art is normal — no OSD.
-  if (loadPNGFromFile(NULL, s_coverTexture, s_coverPath)) {
+
+  if (loadPNGFromFile(NULL, s_coverTexture, s_coverPath, s_coverMaxWidth, s_coverMaxHeight)) {
     s_coverTexture->Width = 0;
     s_coverTexture->Height = 0;
   }
@@ -239,7 +241,7 @@ void workerStop(void) {
   s_state = WorkerState_Idle;
 }
 
-int workerRequestLoadCover(const char *path, GSTEXTURE *texture) {
+int workerRequestLoadCover(const char *path, GSTEXTURE *texture, uint32_t max_width, uint32_t max_height) {
   if (!path || !texture)
     return -1;
   if (s_state != WorkerState_Idle) {
@@ -248,6 +250,8 @@ int workerRequestLoadCover(const char *path, GSTEXTURE *texture) {
   }
   strncpy(s_coverPath, path, sizeof(s_coverPath) - 1);
   s_coverPath[sizeof(s_coverPath) - 1] = '\0';
+  s_coverMaxWidth = max_width;
+  s_coverMaxHeight = max_height;
   s_coverTexture = texture;
   clearResult();
   s_jobType = WorkerJob_LoadCover;

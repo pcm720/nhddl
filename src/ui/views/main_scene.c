@@ -10,15 +10,15 @@
 #include "dprintf.h"
 #include "neutrino/neutrino.h"
 #include "ui/draw.h"
+#include "ui/folder_view.h"
 #include "ui/font.h"
 #include "ui/icons.h"
 #include "ui/layout.h"
 #include "ui/png.h"
 #include "ui/scale.h"
-#include "ui/folder_view.h"
+#include "ui/strings.h"
 #include "ui/title_list.h"
 #include "ui/ui_context.h"
-#include "ui/strings.h"
 #include "ui/ui_shared.h"
 #include "ui/view.h"
 #include "ui/views/menu_scene.h"
@@ -152,7 +152,8 @@ static void requestLoadCover(MainSceneData *d, Target *t) {
 
   d->coverTarget = t;
   snprintf(d->lineBuf, sizeof(d->lineBuf), "%s%s/%s_COV.png", dev->mountpoint, ART_PATH, t->id);
-  if (workerRequestLoadCover(d->lineBuf, d->coverTexture) != 0)
+  // Reject any image larger than COVER_W x COVER_H as oversized downloads can corrupt GS memory
+  if (workerRequestLoadCover(d->lineBuf, d->coverTexture, COVER_W, COVER_H) != 0)
     d->coverTarget = NULL;
 }
 
@@ -241,7 +242,7 @@ static void mainSceneTryFirstSetup(MainSceneData *d) {
 
 static void mainSceneOnEnter(View *v) { mainSceneTryFirstSetup((MainSceneData *)v->userdata); }
 
-static void mainSceneOnLeave(View *v) { }
+static void mainSceneOnLeave(View *v) {}
 
 static void updateMarquee(UiContext *ctx, const char *name, int listWidthNative) {
   int textW = fontCalcDimensionsFirstLine(FONT_DEFAULT, name);
@@ -367,8 +368,8 @@ static void mainSceneDraw(View *v, int zOrder) {
       uiDrawTextureInVirtualRect(gsGlobal, coverLeft, coverTop, coverW, coverH, NULL, zOrder + 1, BGColor, 0);
       int coverFailed = (d->coverTarget == cur && d->coverTexture && d->coverTexture->Width == 0 && !coverLoading);
       if (coverFailed)
-        fontRenderInRect(FONT_DEFAULT, coverLeft, coverTop, coverLeft + coverW, coverTop + coverH, FONT_ALIGN_CENTER, zOrder + 1, uiStr(UI_STR_NO_COVER),
-                         FontMainColor);
+        fontRenderInRect(FONT_DEFAULT, coverLeft, coverTop, coverLeft + coverW, coverTop + coverH, FONT_ALIGN_CENTER, zOrder + 1,
+                         uiStr(UI_STR_NO_COVER), FontMainColor);
     }
     if (cur->id)
       fontRenderInRect(FONT_DEFAULT, coverLeft, (coverTop + coverH), (coverLeft + coverW), 0, FONT_ALIGN_CENTER, zOrder, cur->id, HeaderTextColor);

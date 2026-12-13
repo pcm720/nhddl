@@ -8,8 +8,9 @@
 #include <stdlib.h>
 
 // Loads PNG into GSTEXTURE and uploads to GS VRAM.
-// Supports 8-bit palettized and 32-bit RGBA
-int loadPNG(GSGLOBAL *gs, GSTEXTURE *texture, FILE *file) {
+// Supports 8-bit palettized and 32-bit RGBA.
+// max_width/max_height reject oversized images before memory allocation (0 && 0 = no limit).
+int loadPNG(GSGLOBAL *gs, GSTEXTURE *texture, FILE *file, uint32_t max_width, uint32_t max_height) {
   // gs may be NULL (decode-only path for the worker thread).
   if (!file || !texture)
     return -1;
@@ -35,6 +36,15 @@ int loadPNG(GSGLOBAL *gs, GSTEXTURE *texture, FILE *file) {
   png_uint_32 width, height;
   int bit_depth, color_type, interlace_type;
   png_get_IHDR(png_ptr, info_ptr, &width, &height, &bit_depth, &color_type, &interlace_type, NULL, NULL);
+
+  if (max_width != 0 && max_height != 0) {
+    if (width == 0 || height == 0 || width > max_width || height > max_height) {
+      DPRINTF("ui/png: resolution %ux%u exceeds limit %ux%u\n", (unsigned int)width, (unsigned int)height, (unsigned int)max_width,
+              (unsigned int)max_height);
+      png_destroy_read_struct(&png_ptr, &info_ptr, NULL);
+      return -1;
+    }
+  }
 
   texture->Width = width;
   texture->Height = height;
@@ -162,13 +172,13 @@ int loadPNG(GSGLOBAL *gs, GSTEXTURE *texture, FILE *file) {
 
 // Loads PNG from file into GSTEXTURE (no GS bind).
 // Supports 8-bit palettized and 32-bit RGBA. gs may be NULL.
-int loadPNGFromFile(GSGLOBAL *gs, GSTEXTURE *texture, char *path) {
+int loadPNGFromFile(GSGLOBAL *gs, GSTEXTURE *texture, char *path, uint32_t max_width, uint32_t max_height) {
   FILE *file = fopen(path, "rb");
   if (!file) {
     DPRINTF("ui/png: failed to open %s\n", path);
     return -1;
   }
-  int res = loadPNG(gs, texture, file);
+  int res = loadPNG(gs, texture, file, max_width, max_height);
   fclose(file);
   if (res)
     DPRINTF("ui/png: failed to load %s: %d\n", path, res);
@@ -183,7 +193,7 @@ int loadPNGFromMemory(GSGLOBAL *gs, GSTEXTURE *texture, void *buf, size_t size) 
     DPRINTF("ui/png: failed to fmemopen file at %p (size %d)\n", buf, size);
     return -1;
   }
-  int res = loadPNG(gs, texture, file);
+  int res = loadPNG(gs, texture, file, 0, 0);
   fclose(file);
   if (res)
     DPRINTF("ui/png: failed to load file at %p (size %d): %d\n", buf, size, res);
