@@ -229,7 +229,7 @@ void neutrinoArgParseFlag(const char *argName, ArgumentList *list, int *onOut) {
 }
 
 void neutrinoArgPathSet(ArgumentList *list, const char *argName, const char *fullPath) {
-  /* Empty path must stay in the list so per-title delta save can write `-name` and
+  /* Empty path must stay in the list so per-title delta save can write `name` and
    * override global.cnf; removing the row would omit it from the delta file and global
    * would win again after reload. */
   if (!fullPath || !fullPath[0]) {

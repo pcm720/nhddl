@@ -1,0 +1,5 @@
+# PS2 local network (shared by UDPFS/SMB/NFS)
+# Priority: this file, then mc?:/SYS-CONF/IPCONFIG.DAT for any empty field
+ip=192.168.1.10
+mask=255.255.255.0
+gw=192.168.1.1

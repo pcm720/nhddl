@@ -15,7 +15,7 @@ int loadGlobalNeutrinoArguments(ArgumentList *result, struct BackendDevice *devi
 // Expects result to be an initialized/empty list; overwrites its contents. On error, result may be invalid.
 int loadTitleNeutrinoArguments(ArgumentList *result, Target *target);
 
-// Saves title Neutrino arguments to title-specific config file (CNF format: -name=value, #-name=value for disabled).
+// Saves title Neutrino arguments to title-specific config file
 // Accepts only the title list; writes every argument in the list to the title .cnf.
 int saveTitleNeutrinoArguments(Target *target, ArgumentList *title_list);
 

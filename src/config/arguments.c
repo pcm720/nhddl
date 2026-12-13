@@ -176,8 +176,6 @@ static void trim_trailing(char *s) {
 }
 
 // Parses file into ArgumentList. Result may contain parsed arguments even if an error is returned.
-// CNF format: one argument per line as -name=value or -name; # starts comments; # -name=value is disabled.
-// Values are stored as written
 static int parseConfigFile(ArgumentList *result, struct BackendDevice *device, FILE *file) {
   (void)device;
   char lineBuffer[PATH_MAX];
@@ -188,17 +186,14 @@ static int parseConfigFile(ArgumentList *result, struct BackendDevice *device, F
     trim_trailing(line);
     if (line[0] == '\0')
       continue;
-    if (line[0] != '-' && line[0] != '#')
-      continue;
 
     int isDisabled = 0;
     if (line[0] == '#') {
       line = skip_space(line + 1);
-      if (line[0] != '-')
+      if (line[0] == '\0')
         continue;
       isDisabled = 1;
     }
-    line++; // skip '-'
 
     char *value = strchr(line, '=');
     if (value) {
@@ -225,7 +220,6 @@ static int parseConfigFile(ArgumentList *result, struct BackendDevice *device, F
   return 0;
 }
 
-// Parses a CNF-format file into ArgumentList. Overwrites options. device may be NULL.
 int loadArgumentList(ArgumentList *options, struct BackendDevice *device, char *filePath) {
   FILE *file = fopen(filePath, "r");
   if (file == NULL) {

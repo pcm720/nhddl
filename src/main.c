@@ -3,6 +3,7 @@
 #include "backends/title_id.h"
 #include "config/arguments.h"
 #include "config/config.h"
+#include "config/netconfig.h"
 #include "config/nhddl.h"
 #include "devices/devices.h"
 #include "devices/hdd.h"
@@ -12,15 +13,25 @@
 #include "neutrino/neutrino.h"
 #include <ctype.h>
 #include <debug.h>
+#include <dirent.h>
+#include <errno.h>
 #include <fcntl.h>
 #include <kernel.h>
+#include <limits.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
-// Attempts to detect root device and load device drivers required for accessing CWD
-// Always reboots IOP. Returns 0 on success.
-int resolveRootDevice(char *argv0);
+// Derives NHDDL root from argv[0]
+// Returns 0 if root was set, negative if CWD could not be derived
+static int guessRootDevice(char *argv0);
+
+// Reboots IOP and loads modules needed for accessing the root device.
+// Returns 0 on success, -ENXIO on critical error.
+static int initRootDevice(char *argv0);
+
+// Loads CNFs from current root into memory.
+static void loadLauncherConfigs(void);
 
 extern void uiMain(void);
 
@@ -30,28 +41,35 @@ int main(int argc, char *argv[]) {
   for (int i = 0; i < argc; i++)
     DPRINTF("argv[%d] = %s\n", i, argv[i]);
 
-  // Parse arguments
+  // Derive CWD and load CNFs before IOP reboot while the boot device is still available.
+  DPRINTF("main: guessing NHDDL root\n");
+  int configLoaded = 0;
+  if (!guessRootDevice(argv[0])) {
+    loadLauncherConfigs();
+    configLoaded = 1;
+  } else
+    DPRINTF("main: CWD not available before IOP reboot\n");
+
+  // argv overrides CNF options
   if ((argc > 0 && argv[0][0] == '-') || (argc > 1 && argv[1][0] == '-'))
     parseArgv(argc, argv);
 
   int res;
   if (getImage()) {
-    // Forward ISO to Neutrino
     res = forwardBoot();
     DPRINTF("main: error: failed to forward to Neutrino: %d\n", res);
     goto fail;
   }
 
-  // Initialize UI
-  DPRINTF("main: resolving NHDDL root\n");
-  res = resolveRootDevice(argv[0]);
+  DPRINTF("main: initializing root device\n");
+  res = initRootDevice(argv[0]);
   if (res == -ENXIO) {
     displayFatalError("Failed to initialize modules\n");
     goto fail;
   }
-  if (!res)
-    // Load options file
-    loadOptions();
+  // If root was only found after probe, load CNFs now.
+  if (!res && !configLoaded && getNHDDLRawRoot()[0] != '\0')
+    loadLauncherConfigs();
 
   DPRINTF("main: starting UI\n");
   uiMain();
@@ -66,9 +84,83 @@ fail:
   return 1;
 }
 
-// Attempts to detect root device and load device drivers required for accessing CWD
-// Always reboots IOP when argv0 doesn't point to host. Returns 0 on success, -ENXIO on critical error.
-int resolveRootDevice(char *argv0) {
+static void loadLauncherConfigs(void) {
+  loadOptions();
+  loadIPConfigFile();
+  loadSMBConfigFile();
+  loadNFSConfigFile();
+}
+
+// Truncates argv[0] into cwd buffer as directory path.
+// Returns 0 on success.
+static int parseCWD(char *argv0, char *cwd, size_t cwdSize) {
+  if (!argv0 || !cwd || cwdSize == 0)
+    return -EINVAL;
+  strncpy(cwd, argv0, cwdSize - 1);
+  cwd[cwdSize - 1] = '\0';
+
+  if (!strncmp(cwd, "host", 4)) {
+    char *c = strrchr(cwd, '/');
+    if (c) {
+      *(++c) = '\0';
+      return 0;
+    }
+    c = strchr(cwd, ':');
+    if (!c)
+      return -EINVAL;
+    *(c + 1) = '\0';
+    return 0;
+  }
+
+  char *temp = strrchr(cwd, '/');
+  if (!temp)
+    return -EINVAL;
+  *(++temp) = '\0';
+  return 0;
+}
+
+static int guessRootDevice(char *argv0) {
+  if (!argv0)
+    return -EINVAL;
+
+  char cwd[PATH_MAX] = {0};
+  if (parseCWD(argv0, cwd, sizeof(cwd)))
+    return -EINVAL;
+
+  if (!strncmp(cwd, "host", 4)) {
+    setNHDDLRoot(cwd);
+    DPRINTF("main: host root %s\n", cwd);
+    return 0;
+  }
+
+  DeviceType device = guessDeviceType(cwd);
+  if (device == Device_None) {
+    DPRINTF("main: couldn't guess the device from CWD\n");
+    return -ENODEV;
+  }
+
+  if (device != Device_BDM) {
+    setNHDDLRoot(cwd);
+    DPRINTF("main: root device %s (%s)\n", getDeviceString(device), cwd);
+    return 0;
+  }
+
+  // BDM: only set root if CWD is available
+  DIR *dir = opendir(cwd);
+  if (!dir)
+    return -ENOENT;
+  closedir(dir);
+
+  char *temp = guessCWDDevice(cwd, &device);
+  if (!temp)
+    return -ENOENT;
+  setNHDDLRoot(temp);
+  DPRINTF("main: root device %s (%s)\n", getDeviceString(device), temp);
+  free(temp);
+  return 0;
+}
+
+static int initRootDevice(char *argv0) {
   int res = 0;
   if (!argv0) {
     res = -EINVAL;
@@ -76,35 +168,19 @@ int resolveRootDevice(char *argv0) {
   }
 
   char cwd[PATH_MAX] = {0};
-  strncpy(cwd, argv0, PATH_MAX);
+  if (parseCWD(argv0, cwd, sizeof(cwd))) {
+    res = -EINVAL;
+    goto reboot;
+  }
 
   if (!strncmp(cwd, "host", 4)) {
-    char *slash = strrchr(cwd, '/');
-    if (slash) {
-      *(++slash) = '\0';
-    } else {
-      char *colon = strchr(cwd, ':');
-      if (!colon) {
-        res = -EINVAL;
-        goto reboot;
-      }
-      *(colon + 1) = '\0';
-    }
-    setNHDDLRoot(cwd);
-    DPRINTF("main: using host path %s\n", cwd);
-    // Load without rebooting the IOP to keep the host device available
+    if (getNHDDLRawRoot()[0] == '\0')
+      setNHDDLRoot(cwd);
+    DPRINTF("main: using host path %s\n", getNHDDLRawRoot());
     if (initDevicesNoReset())
       return -ENXIO;
     return 0;
   }
-
-  // Truncate argv0 at the last slash to get CWD
-  char *temp = strrchr(cwd, '/');
-  if (!temp) {
-    res = -EINVAL;
-    goto reboot;
-  }
-  *(++temp) = '\0';
 
   DeviceType device = guessDeviceType(cwd);
   if (device == Device_None) {
@@ -114,24 +190,29 @@ int resolveRootDevice(char *argv0) {
   }
 
   if (device != Device_BDM) {
-    setNHDDLRoot(cwd);
+    if (getNHDDLRawRoot()[0] == '\0')
+      setNHDDLRoot(cwd);
     DPRINTF("main: guessed root device from CWD: %s\n", getDeviceString(device));
     goto reboot;
   }
 
-  // Generic BDM paths (mass?:) need more involved probing
-  // Try accessing argv0 first
+  //
+  // BDM
+  //
+
+  // If root is already set, skip the init and reboot the IOP
+  if (getNHDDLRawRoot()[0] != '\0') {
+    DPRINTF("main: BDM root already set: %s\n", getNHDDLRawRoot());
+    goto reboot;
+  }
+
   DIR *dir = opendir(cwd);
   if (dir) {
-    // CWD is available
     closedir(dir);
-
-    // Set device root, trying to guess CWD for BDM
-    temp = guessCWDDevice(cwd, &device);
+    char *temp = guessCWDDevice(cwd, &device);
     if (temp) {
       setNHDDLRoot(temp);
       free(temp);
-
       DPRINTF("main: guessed root device from CWD: %s\n", getDeviceString(device));
       goto reboot;
     }
@@ -142,14 +223,13 @@ int resolveRootDevice(char *argv0) {
     return -ENXIO;
 
   DeviceType probeTargets[] = {Device_USB, Device_ATA, Device_MX4SIO};
-  for (int i = 0; i < sizeof(probeTargets) / sizeof(DeviceType); i++) {
+  for (int i = 0; i < (int)(sizeof(probeTargets) / sizeof(DeviceType)); i++) {
     DPRINTF("main: probing %s\n", getDeviceString(probeTargets[i]));
     loadDeviceModules(probeTargets[i]);
-    // Wait for drivers to init and check if path exists
-    if ((temp = probeCanonicalPath(argv0, probeTargets[i]))) {
+    char *temp = probeCanonicalPath(argv0, probeTargets[i]);
+    if (temp) {
       char *dirPath = strrchr(temp, '/');
       if (dirPath)
-        // Truncate path at directory to get CWD
         *(++dirPath) = '\0';
 
       setNHDDLRoot(temp);

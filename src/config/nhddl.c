@@ -17,7 +17,6 @@ const char optionsFile[] = "nhddl.cnf";
 
 // Supported options
 #define OPTION_DEVICE "device"
-#define OPTION_IP_ADDRESS "ip"
 #define OPTION_PROBE_DELAY "probe_delay"
 #define OPTION_NEUTRINO "neutrino"
 // Forwarder mode-exclusive flags
@@ -31,10 +30,10 @@ const char optionsFile[] = "nhddl.cnf";
 #define OPTION_AUTOLAUNCH "autolaunch"
 #define OPTION_LANG "lang"
 
-// Config file line formats
-#define FMT_OPTION_STR "-%s=%s\n"
-#define FMT_OPTION_INT "-%s=%d\n"
-#define FMT_OPTION_FLAG "-%s\n"
+// CNF line formats
+#define FMT_OPTION_STR "%s=%s\n"
+#define FMT_OPTION_INT "%s=%d\n"
+#define FMT_OPTION_FLAG "%s\n"
 
 // Parses device string into DeviceType
 DeviceType parseDevice(const char *val) {
@@ -128,7 +127,7 @@ static int writeOptionLine(int fd, const char *line) {
   return 0;
 }
 
-// Writes one -device=<name> line for each bit set in mask. Returns 0 on success.
+// Writes one device=<name> line for each bit set in mask. Returns 0 on success.
 static int writeDeviceOptions(int fd, DeviceType mask) {
   static const DeviceType bits[] = {
       Device_ATA, Device_HDD, Device_MX4SIO, Device_UDPFS, Device_USB, Device_iLink, Device_MMCE,
@@ -149,7 +148,6 @@ static int writeDeviceOptions(int fd, DeviceType mask) {
 
 // Attempts to parse argv into config
 void parseArgv(int argc, char *argv[]) {
-  setEnabledDevices(Device_None);
   char *arg;
   for (int i = 0; i < argc; i++) {
     arg = argv[i];
@@ -169,9 +167,6 @@ void parseArgv(int argc, char *argv[]) {
     } else if (val && !strcmp(OPTION_DEVICE, arg)) {
       DPRINTF("config/nhddl: enabling device %s\n", val);
       setEnabledDevices(getEnabledDevices() | parseDevice(val));
-    } else if (val && !strcmp(OPTION_IP_ADDRESS, arg)) {
-      DPRINTF("config/nhddl: using IP %s\n", val);
-      setIPAddress(val);
     } else if (val && !strcmp(OPTION_IMAGE, arg)) {
       DPRINTF("config/nhddl: using image %s\n", val);
       setImage(val);
@@ -188,7 +183,7 @@ void parseArgv(int argc, char *argv[]) {
       DPRINTF("config/nhddl: using custom Neutrino path: %s\n", val);
       setNeutrinoPath(val);
     } else if (!strcmp(OPTION_WIDESCREEN, arg)) {
-      DPRINTF("config/nhddl: using widescreen\n", val);
+      DPRINTF("config/nhddl: using widescreen\n");
       setWidescreen(1);
     } else if (!strcmp(OPTION_FOLDER_VIEW, arg)) {
       DPRINTF("config/nhddl: using folder view\n");
@@ -205,7 +200,10 @@ void parseArgv(int argc, char *argv[]) {
 
 // Loads NHDDL options from optionsFile in config root path
 int loadOptions(void) {
+  // Prefer mapped root (e.g. pfs after HDD mount); fall back to raw for pre-reboot CNF load.
   const char *root = getNHDDLRoot();
+  if (!root || root[0] == '\0')
+    root = getNHDDLRawRoot();
   if (!root || root[0] == '\0')
     return -ENOENT;
   char lineBuffer[PATH_MAX];
@@ -213,6 +211,8 @@ int loadOptions(void) {
 
   DPRINTF("config/nhddl: loading options file from %s\n", lineBuffer);
   ArgumentList *options = calloc(1, sizeof(ArgumentList));
+  if (!options)
+    return -ENOMEM;
   if (loadArgumentList(options, NULL, lineBuffer)) {
     DPRINTF("config/nhddl: can't load options file, will use defaults\n");
     freeArgumentList(options);
@@ -226,8 +226,6 @@ int loadOptions(void) {
         setVMode(parseVMode(arg->value));
       } else if (!strcmp(OPTION_DEVICE, arg->arg)) {
         setEnabledDevices(getEnabledDevices() | parseDevice(arg->value));
-      } else if (!strcmp(OPTION_IP_ADDRESS, arg->arg)) {
-        setIPAddress(arg->value);
       } else if (!strcmp(OPTION_PROBE_DELAY, arg->arg)) {
         setProbeDelay(arg->value ? atoi(arg->value) : 0);
       } else if (!strcmp(OPTION_NEUTRINO, arg->arg) && arg->value && arg->value[0] != '\0') {
@@ -254,6 +252,8 @@ int loadOptions(void) {
 int saveOptions(void) {
   const char *root = getNHDDLRoot();
   if (!root || root[0] == '\0')
+    root = getNHDDLRawRoot();
+  if (!root || root[0] == '\0')
     return -ENOENT;
   char path[PATH_MAX];
   joinDevicePath(path, sizeof(path), root, optionsFile);
@@ -275,11 +275,6 @@ int saveOptions(void) {
   }
   if (!err && writeDeviceOptions(fd, getEnabledDevices()))
     err = -EIO;
-  if (!err && getIPAddress()[0] != '\0') {
-    snprintf(line, sizeof(line), FMT_OPTION_STR, OPTION_IP_ADDRESS, getIPAddress());
-    if (writeOptionLine(fd, line))
-      err = -EIO;
-  }
   if (!err && getProbeDelay() > 0) {
     snprintf(line, sizeof(line), FMT_OPTION_INT, OPTION_PROBE_DELAY, getProbeDelay());
     if (writeOptionLine(fd, line))

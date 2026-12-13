@@ -17,9 +17,9 @@ typedef enum {
 } VModeType;
 
 // Launcher configuration. Use getters/setters instead of accessing fields directly.
+// Network settings are stored in NetworkConfig (see config/netconfig.h).
 typedef struct {
   DeviceType enabledDevices; // Bit mask of Device_* flags
-  char ipAddr[16];
   int probeDelay;
   char rootPath[PATH_MAX + 1];
   char neutrinoPath[PATH_MAX + 1];
@@ -37,7 +37,6 @@ typedef struct {
 
 // Getters
 DeviceType getEnabledDevices(void);
-const char *getIPAddress(void);
 int getProbeDelayWithDefaults(void);
 int getProbeDelay(void);
 const Device *getBootDevice(void);
@@ -56,7 +55,6 @@ const char *getLang(void);
 
 // Setters
 void setEnabledDevices(DeviceType v);
-void setIPAddress(const char *v);
 void setProbeDelay(int v);
 void setBootDevice(const Device *v);
 void setNHDDLRoot(const char *v);

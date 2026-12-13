@@ -1,0 +1,5 @@
+# NFS server overlay (merged with ipconfig.cnf when NFS is used)
+srv=192.168.1.2
+export=/srv/ps2
+#uid=0
+#gid=0

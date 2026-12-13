@@ -14,6 +14,22 @@
 #include <unistd.h>
 
 const char globalOptionsPath[] = "/global.cnf";
+static const char titleOptionsDir[] = "title";
+
+static void ensureTitleConfigDirExists(struct BackendDevice *device, char *pathBuf) {
+  struct stat st;
+  buildConfigFilePath(pathBuf, device->mountpoint, NULL);
+  if (stat(pathBuf, &st) == -1) {
+    DPRINTF("config: creating config directory: %s\n", pathBuf);
+    mkdir(pathBuf, 0777);
+  }
+  buildConfigFilePath(pathBuf, device->mountpoint, titleOptionsDir);
+  if (stat(pathBuf, &st) == -1) {
+    DPRINTF("config: creating title config directory: %s\n", pathBuf);
+    mkdir(pathBuf, 0777);
+  }
+}
+
 int loadGlobalNeutrinoArguments(ArgumentList *result, struct BackendDevice *device) {
   if (device->metadev) { // Fallback to metadata device if set
     device = device->metadev;
@@ -37,16 +53,17 @@ int loadTitleNeutrinoArguments(ArgumentList *result, Target *target) {
 
   DPRINTF("config: looking for title-specific config for %s (%s)\n", target->name, target->id);
   char targetPath[PATH_MAX + 1];
-  buildConfigFilePath(targetPath, device->mountpoint, NULL);
-  // Determine actual title options file from config directory contents
+  char relPath[PATH_MAX];
+  buildConfigFilePath(targetPath, device->mountpoint, titleOptionsDir);
+  // Determine actual title options file from title config directory contents
   DIR *directory = opendir(targetPath);
   if (directory == NULL) {
-    DPRINTF("config: error: can't open %s\n", targetPath);
-    return -ENOENT;
+    DPRINTF("config: title config directory not found: %s\n", targetPath);
+    return 0;
   }
   targetPath[0] = '\0';
 
-  // Find title config in config directory
+  // Find title config in nhddl/title/
   struct dirent *entry;
   size_t nameLen = strlen(target->name);
   while ((entry = readdir(directory)) != NULL) {
@@ -56,7 +73,8 @@ int loadTitleNeutrinoArguments(ArgumentList *result, Target *target) {
       const char *cnfExt = ".cnf";
       size_t cnfLen = strlen(cnfExt);
       if (nameLen <= dlen && !strncmp(entry->d_name, target->name, nameLen) && dlen >= cnfLen && !strcmp(entry->d_name + dlen - cnfLen, cnfExt)) {
-        buildConfigFilePath(targetPath, device->mountpoint, entry->d_name);
+        snprintf(relPath, sizeof(relPath), "%s/%s", titleOptionsDir, entry->d_name);
+        buildConfigFilePath(targetPath, device->mountpoint, relPath);
         break;
       }
     }
@@ -80,7 +98,7 @@ int loadTitleNeutrinoArguments(ArgumentList *result, Target *target) {
 
 // Saves title Neutrino arguments to title-specific config file.
 // Accepts only the title list; writes every argument in the list to the title .cnf.
-// CNF format: one argument per line as -name=value or -name; disabled entries as #-name=value or #-name.
+// CNF format: one argument per line as name=value or name. Disabled entries as #name=value or #name.
 int saveTitleNeutrinoArguments(Target *target, ArgumentList *options) {
   if (!target || !options)
     return -EINVAL;
@@ -92,10 +110,12 @@ int saveTitleNeutrinoArguments(Target *target, ArgumentList *options) {
     device = device->metadev;
   }
 
-  // Build file path
+  // Build file path under nhddl/title/
   char lineBuffer[PATH_MAX + 1];
-  buildConfigFilePath(lineBuffer, device->mountpoint, target->name);
-  strcat(lineBuffer, ".cnf");
+  char relPath[PATH_MAX];
+  ensureTitleConfigDirExists(device, lineBuffer);
+  snprintf(relPath, sizeof(relPath), "%s/%s.cnf", titleOptionsDir, target->name);
+  buildConfigFilePath(lineBuffer, device->mountpoint, relPath);
   DPRINTF("config: saving title-specific config to %s\n", lineBuffer);
 
   // Open file, truncating it
@@ -119,7 +139,7 @@ int saveTitleNeutrinoArguments(Target *target, ArgumentList *options) {
     len = 0;
     int relIdx = tArg->value ? getRelativePathIdx(tArg->value) : -1;
     const char *valStr = (tArg->value && relIdx > 0) ? &tArg->value[relIdx] : (tArg->value ? tArg->value : "");
-    len = sprintf(lineBuffer, "%s-%s%s%s\n", (tArg->isDisabled) ? "#" : "", tArg->arg, (valStr[0]) ? "=" : "", valStr);
+    len = sprintf(lineBuffer, "%s%s%s%s\n", (tArg->isDisabled) ? "#" : "", tArg->arg, (valStr[0]) ? "=" : "", valStr);
     if (len > 0) {
       if ((ret = write(fd, lineBuffer, len)) != len) {
         DPRINTF("config: error: failed to write to file\n");
@@ -191,7 +211,7 @@ int saveGlobalNeutrinoArguments(struct BackendDevice *device, ArgumentList *opti
     len = 0;
     int relIdx = tArg->value ? getRelativePathIdx(tArg->value) : -1;
     const char *valStr = (tArg->value && relIdx > 0) ? &tArg->value[relIdx] : (tArg->value ? tArg->value : "");
-    len = sprintf(lineBuffer, "%s-%s%s%s\n", (tArg->isDisabled) ? "#" : "", tArg->arg, (valStr[0]) ? "=" : "", valStr);
+    len = sprintf(lineBuffer, "%s%s%s%s\n", (tArg->isDisabled) ? "#" : "", tArg->arg, (valStr[0]) ? "=" : "", valStr);
     if (len > 0) {
       if ((ret = write(fd, lineBuffer, len)) != len) {
         DPRINTF("config: error: failed to write to file\n");

@@ -1,10 +1,10 @@
 #include "devices/devices.h"
 #include "config/config.h"
+#include "config/netconfig.h"
 #include "devices/hdd.h"
 #include "devices/pad.h"
 #include "devices/utils.h"
 #include "dprintf.h"
-#include <ctype.h>
 #include <debug.h>
 #include <fcntl.h>
 #include <iopcontrol.h>
@@ -303,46 +303,20 @@ int loadModule(ModuleListEntry *mod) {
   return ret;
 }
 
-// Tries to read SYS-CONF/IPCONFIG.DAT from memory card
-int parseIPConfig() {
-  // The 'X' in "mcX" will be replaced with memory card number
-  static char ipconfigPath[] = "mcX:/SYS-CONF/IPCONFIG.DAT";
-
-  int ipconfigFd, count;
-  char ipAddr[16]; // IP address will not be longer than 15 characters
-  for (char i = '0'; i < '2'; i++) {
-    ipconfigPath[2] = i;
-    // Attempt to open IPCONFIG.DAT
-    ipconfigFd = open(ipconfigPath, O_RDONLY);
-    if (ipconfigFd >= 0) {
-      count = read(ipconfigFd, ipAddr, sizeof(ipAddr) - 1);
-      close(ipconfigFd);
-      break;
-    }
-  }
-
-  if ((ipconfigFd < 0) || (count < sizeof(ipAddr) - 1))
-    return -ENOENT;
-
-  count = 0; // Reuse count as line index
-  // In case IP address is shorter than 15 chars
-  while (!isspace((unsigned char)ipAddr[count]))
-    // Advance index until we read a whitespace character
-    count++;
-
-  setIPAddress(ipAddr);
-  return strlen(getIPAddress());
-}
-
-// Builds IP address argument for SMAP modules
+// Builds IP address argument for ministack (UDPFS)
 char *initSMAPArguments(uint32_t *argLength) {
-  // If ip_addr was not set, try to get IP from IPCONFIG.DAT
-  if ((getIPAddress()[0] == '\0') && (parseIPConfig() <= 0))
+  // Fill any empty ip/mask/gw from IPCONFIG.DAT
+  if (getIPAddress()[0] == '\0' || getNetMask()[0] == '\0' || getGateway()[0] == '\0')
+    parseIPCONFIGDAT();
+
+  if (getIPAddress()[0] == '\0')
     return NULL;
 
   char ipArg[19]; // 15 bytes for IP string + 3 bytes for 'ip='
   *argLength = 19;
   char *argStr = calloc(sizeof(char), 19);
+  if (!argStr)
+    return NULL;
   snprintf(argStr, sizeof(ipArg), "ip=%s", getIPAddress());
   return argStr;
 }

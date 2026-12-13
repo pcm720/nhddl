@@ -7,7 +7,6 @@ Config config = {0};
 
 // Getters
 DeviceType getEnabledDevices(void) { return config.enabledDevices; }
-const char *getIPAddress(void) { return config.ipAddr; }
 int getProbeDelayWithDefaults(void) { return (config.probeDelay) ? config.probeDelay : 10; }
 int getProbeDelay(void) { return config.probeDelay; }
 const char *getNHDDLRawRoot(void) { return config.rootPath; }
@@ -29,11 +28,6 @@ const char *getLang(void) { return config.lang[0] ? config.lang : "en"; }
 
 // Setters
 void setEnabledDevices(DeviceType v) { config.enabledDevices = v; }
-void setIPAddress(const char *v) {
-  if (v)
-    strncpy(config.ipAddr, v, sizeof(config.ipAddr) - 1);
-  config.ipAddr[sizeof(config.ipAddr) - 1] = '\0';
-}
 void setProbeDelay(int v) { config.probeDelay = v; }
 void setNHDDLRoot(const char *v) {
   if (v)
