@@ -53,13 +53,10 @@ static inline int neutrinoIsPathArg(const char *name) {
   return 0;
 }
 
-#define NEUTRINO_GC_OPTION_COUNT 6
+#define NEUTRINO_GC_OPTION_COUNT 3
 static const NeutrinoGcOption NEUTRINO_GC_OPTIONS[NEUTRINO_GC_OPTION_COUNT] = {
     {(1u << 0), "0"},
-    {(1u << 1), "1"},
-    {(1u << 2), "2"},
     {(1u << 3), "3"},
-    {(1u << 5), "5"},
     {(1u << 7), "7"},
 };
 

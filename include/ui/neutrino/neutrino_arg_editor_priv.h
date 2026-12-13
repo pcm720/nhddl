@@ -15,7 +15,7 @@
 #define RK_FLAG_LOGO 5
 #define RK_FLAG_DBC 6
 #define RK_TITLE_FAV 7
-#define RK_TITLE_FAKE 8
+#define RK_TITLE_ENABLE_DEV9 8
 #define RK_MENU_GC 12
 #define RK_MENU_GSM 13
 #define RK_MENU_PATHS 14

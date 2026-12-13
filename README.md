@@ -298,7 +298,7 @@ _For a list of valid arguments, see Neutrino README._
 Example of a valid argument file:
 
 ```
-gc=2
+gc=03
 mc0=/memcard0.bin # known path args: device-relative; mountpoint added at launch/UI
 #mc1=/VMC/memcard1.bin # this argument is disabled
 dbc

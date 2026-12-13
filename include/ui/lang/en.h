@@ -112,40 +112,37 @@ static const char *const ui_str_en[UI_STR_COUNT] = {
 };
 
 static const char *const neutrino_str_en[UI_N_STR_COUNT] = {
-    "Compatibility (-gc)",
-    "GSM (-gsm)",
+    "Compatibility",
+    "GSM",
     "Paths (device)",
     "Flags",
     "Neutrino arguments",
     "Additional arguments (raw)",
 
-    "Compatibility (-gc)",
-    "GSM (-gsm)",
+    "Compatibility",
+    "GSM",
     "Device emulation (paths)",
     "Additional arguments (raw)",
 
-    "PS2 logo (-logo)",
-    "Debug colors (-dbc)",
+    "PS2 logo",
+    "Debug colors",
     "Favorite",
-    "Fake DEV9 (ATA-net)",
+    "Enable DEV9 (HDD/Network) in-game",
     "(no additional arguments)",
     "(none)",
 
     "IOP: Fast reads",
-    "IOP: Dummy",
-    "IOP: Sync reads",
     "EE: Unhook syscalls",
-    "IOP: Emulate DVD-DL",
-    "IOP: Fix buffer overrun",
+    "IOP: Fix game buffer overrun",
 
     "GSM: 240p/288p",
     "GSM: 480p/576p",
     "GSM: 1080i x1",
     "GSM: 1080i x2",
     "GSM: 1080i x3",
-    "GSM: Field flip :1",
-    "GSM: Field flip :2",
-    "GSM: Field flip :3",
+    "GSM: Field flip 1",
+    "GSM: Field flip 2",
+    "GSM: Field flip 3",
 };
 
 #endif

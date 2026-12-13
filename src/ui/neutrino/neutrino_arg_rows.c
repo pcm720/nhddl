@@ -59,10 +59,6 @@ void neutrinoArgEditorRebuildRows(NeutrinoArgEditor *ed) {
     if (titleTarget) {
       ed->rowKind[r] = RK_TITLE_FAV;
       ed->rowSub[r++] = 0;
-      if (titleTarget->device && neutrinoGetAlternativeBSD(titleTarget->device->type)) {
-        ed->rowKind[r] = RK_TITLE_FAKE;
-        ed->rowSub[r++] = 0;
-      }
     }
     ed->rowKind[r] = RK_MENU_GC;
     ed->rowSub[r++] = 0;
@@ -80,6 +76,11 @@ void neutrinoArgEditorRebuildRows(NeutrinoArgEditor *ed) {
     }
     if (r < NEUTRINO_EDITOR_MAX_ROWS) {
       ed->rowKind[r] = RK_FLAG_DBC;
+      ed->rowSub[r++] = 0;
+    }
+    if (titleTarget && titleTarget->device && neutrinoGetAlternativeBSD(titleTarget->device->type) &&
+        r < NEUTRINO_EDITOR_MAX_ROWS) {
+      ed->rowKind[r] = RK_TITLE_ENABLE_DEV9;
       ed->rowSub[r++] = 0;
     }
   } else if (ed->panel == 1) {

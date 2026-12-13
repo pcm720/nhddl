@@ -114,7 +114,7 @@ ViewResult neutrinoArgEditorOnInput(NeutrinoArgEditor *ed, int padInput) {
     } else if (k == RK_TITLE_FAV && ed->titleTarget) {
       uint32_t f = ed->titleTarget->flags ^ TitleFlag_Favorite;
       updateTargetFlagsAndPersist(ed->titleTarget->device, ed->titleTarget, f);
-    } else if (k == RK_TITLE_FAKE && ed->titleTarget && ed->titleTarget->device) {
+    } else if (k == RK_TITLE_ENABLE_DEV9 && ed->titleTarget && ed->titleTarget->device) {
       const char *alt = neutrinoGetAlternativeBSD(ed->titleTarget->device->type);
       if (alt) {
         Argument *bsd = getArgument(ed->list, NEUTRINO_BSD_ARG);

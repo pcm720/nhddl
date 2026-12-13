@@ -190,11 +190,11 @@ void neutrinoArgEditorDraw(NeutrinoArgEditor *ed, GSGLOBAL *gs, int zOrder, int 
     } else if (k == RK_TITLE_FAV && ed->titleTarget) {
       int on = (ed->titleTarget->flags & TitleFlag_Favorite) ? 1 : 0;
       uiDrawChoiceRow(gs, leftX, rightX, y, lineH, zOrder, col, on, neutrinoStr(UI_N_STR_FAVORITE));
-    } else if (k == RK_TITLE_FAKE && ed->titleTarget && ed->titleTarget->device) {
+    } else if (k == RK_TITLE_ENABLE_DEV9 && ed->titleTarget && ed->titleTarget->device) {
       const char *alt = neutrinoGetAlternativeBSD(ed->titleTarget->device->type);
       Argument *bsd = getArgument(ed->list, NEUTRINO_BSD_ARG);
       int on = alt && bsd && !bsd->isDisabled && bsd->value && !strcmp(bsd->value, alt);
-      uiDrawChoiceRow(gs, leftX, rightX, y, lineH, zOrder, col, on, neutrinoStr(UI_N_STR_FAKE_DEV9));
+      uiDrawChoiceRow(gs, leftX, rightX, y, lineH, zOrder, col, on, neutrinoStr(UI_N_STR_ENABLE_DEV9));
     }
     y += lineH;
   }
