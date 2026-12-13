@@ -5,9 +5,13 @@
 #include "devices/pad.h"
 #include "devices/utils.h"
 #include "dprintf.h"
+#include "net/dhcp/include/result.h" // IOP module import
 #include <debug.h>
+#include <errno.h>
 #include <fcntl.h>
 #include <iopcontrol.h>
+#include <iopheap.h>
+#include <kernel.h>
 #include <loadfile.h>
 #include <sbv_patches.h>
 #include <sifrpc.h>
@@ -45,6 +49,7 @@ IRX_DEFINE(mx4sio_bd_mini);
 IRX_DEFINE(iLinkman);
 IRX_DEFINE(IEEE1394_bd_mini);
 IRX_DEFINE(smap);
+IRX_DEFINE(dhcp);
 IRX_DEFINE(ministack);
 IRX_DEFINE(udpfs_ioman);
 IRX_DEFINE(ps2hdd_osd);
@@ -74,7 +79,7 @@ uint32_t loadedModules = -1;
 uint32_t loadedDevices = 0;
 
 // Initializes SMAP arguments
-char *initSMAPArguments(uint32_t *argLength);
+char *initMinistackArguments(uint32_t *argLength);
 // Initializes PS2HDD arguments
 char *initPS2HDDArguments(uint32_t *argLength);
 // Initializes PS2FS arguments
@@ -106,7 +111,7 @@ static ModuleListEntry moduleList[] = {
     INT_MODULE(bdmfs_fatfs, Device_ATA | Device_HDD | Device_USB | Device_MX4SIO | Device_iLink, NULL, Device_None),
     // UDPFS
     INT_MODULE(smap, Device_UDPFS, NULL, Device_None),
-    INT_MODULE(ministack, Device_UDPFS, &initSMAPArguments, Device_None),
+    INT_MODULE(ministack, Device_UDPFS, &initMinistackArguments, Device_None),
     INT_MODULE(udpfs_ioman, Device_UDPFS, NULL, Device_None),
     // exFAT on internal HDD
     INT_MODULE(ata_bd, Device_ATA | Device_HDD, NULL, Device_None),
@@ -303,13 +308,83 @@ int loadModule(ModuleListEntry *mod) {
   return ret;
 }
 
-// Builds IP address argument for ministack (UDPFS)
-char *initSMAPArguments(uint32_t *argLength) {
-  // Fill any empty ip/mask/gw from IPCONFIG.DAT
-  if (getIPAddress()[0] == '\0' || getNetMask()[0] == '\0' || getGateway()[0] == '\0')
-    parseIPCONFIGDAT();
+static void formatIPAddress(uint32_t ip, char *buf, size_t bufSize) {
+  snprintf(buf, bufSize, "%u.%u.%u.%u", (unsigned)((ip >> 24) & 0xff), (unsigned)((ip >> 16) & 0xff), (unsigned)((ip >> 8) & 0xff),
+           (unsigned)(ip & 0xff));
+}
 
-  if (getIPAddress()[0] == '\0')
+// Loads dhcp.irx and initializes IP config from the response
+static int sendDHCPRequest(void) {
+  dhcp_netinfo_t info __attribute__((aligned(64)));
+  SifRpcReceiveData_t rdata;
+  char arg[28];
+  char ipStr[NET_IP_LEN];
+  int modres = 0;
+  int ret;
+  void *iop;
+
+  DPRINTF("devices: running DHCP module\n");
+
+  if (SifInitIopHeap() < 0)
+    return -EIO;
+
+  // DHCP result is written to an IOP-heap buffer and copied back
+  iop = SifAllocIopHeap(sizeof(dhcp_netinfo_t));
+  if (!iop)
+    return -ENOMEM;
+
+  snprintf(arg, sizeof(arg), "buf=0x%08lx", (unsigned long)(uintptr_t)iop);
+  ret = SifExecModuleBuffer(dhcp_irx, size_dhcp_irx, strlen(arg) + 1, arg, &modres);
+  // MODULE_NO_RESIDENT_END (1) is the expected result for this module
+  if (ret < 0) {
+    DPRINTF("devices error: dhcp IRX failed: %d\n", ret);
+    SifFreeIopHeap(iop);
+    return ret;
+  }
+
+  memset(&info, 0, sizeof(info));
+  SyncDCache(&info, (uint8_t *)&info + sizeof(info));
+  if (sceSifGetOtherData(&rdata, iop, &info, sizeof(info), 0) < 0) {
+    DPRINTF("devices error: failed to read DHCP result from IOP\n");
+    SifFreeIopHeap(iop);
+    return -EIO;
+  }
+  SifFreeIopHeap(iop);
+
+  dhcp_netinfo_t *unc = UNCACHED_SEG(&info);
+  if (unc->status != DHCP_STATUS_OK) {
+    DPRINTF("devices error: DHCP status %lu\n", (unsigned long)unc->status);
+    return -ETIMEDOUT;
+  }
+  formatIPAddress(unc->ip, ipStr, sizeof(ipStr));
+  setIPAddress(ipStr);
+  formatIPAddress(unc->mask, ipStr, sizeof(ipStr));
+  setNetMask(ipStr);
+  formatIPAddress(unc->gw, ipStr, sizeof(ipStr));
+  setGateway(ipStr);
+  DPRINTF("devices: DHCP lease acquired: IP: %s; Mask: %s; GW: %s\n", getIPAddress(), getNetMask(), getGateway());
+  return 0;
+}
+
+// Builds IP address argument for ministack
+char *initMinistackArguments(uint32_t *argLength) {
+  // Try parsing IPCONFIG.DAT first
+  if (strcmp(getIPAddress(), "dhcp") != 0) {
+    if (getIPAddress()[0] == '\0' || getNetMask()[0] == '\0' || getGateway()[0] == '\0')
+      parseIPCONFIGDAT();
+  }
+
+  if (!strcmp(getIPAddress(), "dhcp") || getIPAddress()[0] == '\0') {
+    // Acquire a lease if IP is unset or explicitly "dhcp"
+    int dhret = sendDHCPRequest();
+    if (dhret) {
+      DPRINTF("devices error: DHCP failed: %d\n", dhret);
+      return NULL;
+    }
+  }
+
+  // Make sure the IP address is valid
+  if (getIPAddress()[0] == '\0' || !strcmp(getIPAddress(), "dhcp"))
     return NULL;
 
   char ipArg[19]; // 15 bytes for IP string + 3 bytes for 'ip='

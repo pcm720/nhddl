@@ -123,6 +123,7 @@ UDPFS requires the PS2 IP address. NHDDL fills `ip` from, in order:
 
 1. `ipconfig.cnf` next to the launcher (see [Network configuration](#network-configuration))
 2. `SYS-CONF/IPCONFIG.DAT` on the memory card (LaunchELF/wLE: `MISC/Configure/Network Settings...`), for any field still empty
+3. DHCP — if `ip` is still empty or set to `dhcp`, NHDDL attempts to lease an IP address from DHCP server
 
 `IPCONFIG.DAT` format: `<PS2_IP> <SUBNET_MASK> <GATEWAY>` (e.g. `192.168.1.111 255.255.255.0 192.168.1.1`).
 
@@ -248,7 +249,8 @@ PS2 network and backend server settings are stored in separate files next to `nh
 | [`smb.cnf`](examples/smb.cnf)           | SMB server overlay | `srv`, `user`, `pass`, `share`          |
 | [`nfs.cnf`](examples/nfs.cnf)           | NFS server overlay | `srv`, `export`, optional `uid`/`gid` |
 
-Empty `ip`/ `mask`/`gw` after `ipconfig.cnf` are filled from `mc?:/SYS-CONF/IPCONFIG.DAT` when network modules initialize.
+Empty `ip`/ `mask`/`gw` after `ipconfig.cnf` are filled from `mc?:/SYS-CONF/IPCONFIG.DAT` when network modules initialize.  
+If `ip` remains empty or is set to `dhcp`, NHDDL requests an IP address via DHCP.
 
 Neutrino still reads its own `config/bsd-udpfs.toml`/`config/bsd-udpfs-hdd.toml`/`bsd-smb.toml`/`bsd-nfs.toml` for game launch. NHDDL does not update those files.
 

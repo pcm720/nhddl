@@ -120,6 +120,7 @@ add_executable(${EE_BIN} ${SOURCES})
 target_include_directories(${EE_BIN}
     PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/include
+    ${CMAKE_CURRENT_SOURCE_DIR}/iop
 )
 
 if(NOT NO_STRIP)
