@@ -3,7 +3,7 @@
 Convert NHDDL YAML-style config files to CNF format.
 
 Old format: key: value, $key: value (disabled), # comments
-New format: -key=value, #-key=value (disabled), # comments
+New format: key=value, #key=value (disabled), # comments
 
 Reads from files or stdin, writes to stdout or .cnf files.
 """
@@ -18,13 +18,8 @@ def convert_line(line: str) -> str | None:
     stripped = line.strip()
     if not stripped:
         return ""
-    # Already CNF format (starts with - or #- / # -): pass through
-    if stripped[0] == "-":
-        return line
     if stripped[0] == "#":
         rest = stripped[1:].lstrip()
-        if rest.startswith("-"):
-            return line  # already #-key=value
         # Old-style commented line: # key: value or #key: value → disabled
         idx = rest.find(":")
         if idx >= 0:
@@ -32,14 +27,14 @@ def convert_line(line: str) -> str | None:
             value = rest[idx + 1 :].strip()
             value = re.sub(r"\s*#.*$", "", value).strip()
             if key:
-                out = f"#-{key}={value}" if value else f"#-{key}"
+                out = f"#{key}={value}" if value else f"#{key}"
                 return out
-        return line  # plain comment
+        return line  # plain comment or already #key=value
+    # Already CNF (key=value or key): pass through
+    if ":" not in stripped:
+        return line
     # key: value or $key: value
     idx = stripped.find(":")
-    if idx < 0:
-        # Not a valid YAML-style line; output as comment so it's not lost
-        return "# " + stripped
     key = stripped[:idx].strip()
     value = stripped[idx + 1 :].strip()
     # Strip trailing # and inline comment
@@ -50,9 +45,9 @@ def convert_line(line: str) -> str | None:
     if not key:
         return ""
     if value:
-        out = f"-{key}={value}" if not disabled else f"#-{key}={value}"
+        out = f"{key}={value}" if not disabled else f"#{key}={value}"
     else:
-        out = f"-{key}" if not disabled else f"#-{key}"
+        out = f"{key}" if not disabled else f"#{key}"
     return out
 
 
