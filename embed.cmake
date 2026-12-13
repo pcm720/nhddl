@@ -24,6 +24,7 @@ set(IRX_FILES
 set(LOCAL_IRX_FILES
     mmceman
     smap
+    dhcp
     ministack
     udpfs_ioman
 )
@@ -41,38 +42,49 @@ add_custom_command(
     COMMENT "Building mmceman"
 )
 
-# smap, ministack, udpfs_ioman
+# smap, dhcp, ministack, udpfs_ioman
 add_custom_command(
     OUTPUT
         ${CMAKE_CURRENT_BINARY_DIR}/smap.irx
-    COMMAND make -C ${CMAKE_CURRENT_SOURCE_DIR}/iop/udpfs/smap
+    COMMAND make -C ${CMAKE_CURRENT_SOURCE_DIR}/iop/net/smap
     COMMAND ${CMAKE_COMMAND} -E rename
-        ${CMAKE_CURRENT_SOURCE_DIR}/iop/udpfs/smap/irx/smap.irx
+        ${CMAKE_CURRENT_SOURCE_DIR}/iop/net/smap/irx/smap.irx
         ${CMAKE_CURRENT_BINARY_DIR}/smap.irx
     WORKING_DIRECTORY
-        ${CMAKE_CURRENT_SOURCE_DIR}/iop/udpfs/smap
+        ${CMAKE_CURRENT_SOURCE_DIR}/iop/net/smap
     COMMENT "Building smap"
 )
 add_custom_command(
     OUTPUT
-        ${CMAKE_CURRENT_BINARY_DIR}/ministack.irx
-    COMMAND make -C ${CMAKE_CURRENT_SOURCE_DIR}/iop/udpfs/ministack
+        ${CMAKE_CURRENT_BINARY_DIR}/dhcp.irx
+    COMMAND make -C ${CMAKE_CURRENT_SOURCE_DIR}/iop/net/dhcp
     COMMAND ${CMAKE_COMMAND} -E rename
-        ${CMAKE_CURRENT_SOURCE_DIR}/iop/udpfs/ministack/irx/ministack.irx
+        ${CMAKE_CURRENT_SOURCE_DIR}/iop/net/dhcp/irx/dhcp.irx
+        ${CMAKE_CURRENT_BINARY_DIR}/dhcp.irx
+    WORKING_DIRECTORY
+        ${CMAKE_CURRENT_SOURCE_DIR}/iop/net/dhcp
+    COMMENT "Building dhcp"
+)
+add_custom_command(
+    OUTPUT
+        ${CMAKE_CURRENT_BINARY_DIR}/ministack.irx
+    COMMAND make -C ${CMAKE_CURRENT_SOURCE_DIR}/iop/net/ministack
+    COMMAND ${CMAKE_COMMAND} -E rename
+        ${CMAKE_CURRENT_SOURCE_DIR}/iop/net/ministack/irx/ministack.irx
         ${CMAKE_CURRENT_BINARY_DIR}/ministack.irx
     WORKING_DIRECTORY
-        ${CMAKE_CURRENT_SOURCE_DIR}/iop/udpfs/ministack
+        ${CMAKE_CURRENT_SOURCE_DIR}/iop/net/ministack
     COMMENT "Building ministack"
 )
 add_custom_command(
     OUTPUT
         ${CMAKE_CURRENT_BINARY_DIR}/udpfs_ioman.irx
-    COMMAND make -C ${CMAKE_CURRENT_SOURCE_DIR}/iop/udpfs/udpfs UDPFS_IOMAN=1
+    COMMAND make -C ${CMAKE_CURRENT_SOURCE_DIR}/iop/net/udpfs UDPFS_IOMAN=1
     COMMAND ${CMAKE_COMMAND} -E rename
-        ${CMAKE_CURRENT_SOURCE_DIR}/iop/udpfs/udpfs/irx/udpfs_ioman.irx
+        ${CMAKE_CURRENT_SOURCE_DIR}/iop/net/udpfs/irx/udpfs_ioman.irx
         ${CMAKE_CURRENT_BINARY_DIR}/udpfs_ioman.irx
     WORKING_DIRECTORY
-        ${CMAKE_CURRENT_SOURCE_DIR}/iop/udpfs/udpfs
+        ${CMAKE_CURRENT_SOURCE_DIR}/iop/net/udpfs
     COMMENT "Building udpfs"
 )
 
