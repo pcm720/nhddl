@@ -16,6 +16,7 @@
 static char isoArgument[] = "dvd";
 static char bsdArgument[] = "bsd";
 static char bsdfsArgument[] = "bsdfs";
+static char qbArgument[] = "qb";
 
 // Neutrino bsd values
 #define BSD_ATA "ata"
@@ -24,13 +25,19 @@ static char bsdfsArgument[] = "bsdfs";
 #define BSD_USB "usb"
 #define BSD_ILINK "ilink"
 #define BSD_MMCE "mmce"
-#define BSD_ATA_NET "ata-net"
 
 // Neutrino bsdfs values
 #define BSDFS_HDL "hdl"
 
 int findNeutrinoELF();
 int launchELF(int argc, char *argv[]);
+
+// Appends name=value only when name is not already in the list (CNF entry wins).
+static void overrideArgument(ArgumentList *arguments, const char *name, char *value) {
+  if (!arguments || !name || getArgument(arguments, name))
+    return;
+  appendArgument(arguments, newArgument(name, value));
+}
 
 // Assembles argument lists into argv for loader.elf.
 // Expects argv to be initialized with at least (arguments->total) elements.
@@ -96,7 +103,7 @@ int launchTarget(Target *target, ArgumentList *arguments) {
   if (findNeutrinoELF())
     return -ENOENT;
 
-  // Append arguments
+  // Get default BSD
   char *bsdValue;
   struct BackendDevice *dev = target->device;
   switch (dev->type) {
@@ -105,9 +112,9 @@ int launchTarget(Target *target, ArgumentList *arguments) {
     break;
   case Device_HDD:
     // Disable quickboot for HDL, BSD is set by Device_ATA case
-    appendArgument(arguments, newArgument(bsdfsArgument, BSDFS_HDL));
+    overrideArgument(arguments, bsdfsArgument, BSDFS_HDL);
   case Device_ATA:
-    bsdValue = ((target->flags & TitleFlag_FakeDEV9) || getFakeDEV9()) ? BSD_ATA_NET : BSD_ATA;
+    bsdValue = BSD_ATA;
     break;
   case Device_MX4SIO:
     bsdValue = BSD_MX4SIO;
@@ -126,8 +133,11 @@ int launchTarget(Target *target, ArgumentList *arguments) {
     return -EINVAL;
   }
 
-  if (dev->type != Device_HDD) // Disable quickboot for HDL
-    appendArgument(arguments, newArgument("qb", ""));
+  // HDL doesn't support quickboot
+  if (dev->type == Device_HDD)
+    removeArgument(arguments, qbArgument);
+  else
+    overrideArgument(arguments, qbArgument, "");
 
   DPRINTF("neutrino: updating last launched title\n");
   if (updateLastLaunchedTitle(target))
@@ -141,10 +151,10 @@ int launchTarget(Target *target, ArgumentList *arguments) {
   DPRINTF("neutrino: mounting VMC on MMCE devices\n");
   mmceMountVMC(target->id);
 
-  appendArgument(arguments, newArgument(bsdArgument, bsdValue));
+  overrideArgument(arguments, bsdArgument, bsdValue);
   char fullPathBuf[PATH_MAX];
   if (!getTargetFullPath(target, fullPathBuf, sizeof(fullPathBuf)))
-    appendArgument(arguments, newArgument(isoArgument, fullPathBuf));
+    overrideArgument(arguments, isoArgument, fullPathBuf);
 
   resolvePathArgsForLaunch(arguments, dev);
 

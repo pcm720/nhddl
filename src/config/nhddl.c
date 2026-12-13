@@ -22,7 +22,6 @@ const char optionsFile[] = "nhddl.cnf";
 // Forwarder mode-exclusive flags
 #define OPTION_IMAGE "dvd"
 #define OPTION_NO_INIT "noinit"
-#define OPTION_FAKEDEV9 "dev9f"
 // UI flags
 #define OPTION_VMODE "video"
 #define OPTION_WIDESCREEN "widescreen"
@@ -173,9 +172,6 @@ void parseArgv(int argc, char *argv[]) {
     } else if (!strcmp(OPTION_NO_INIT, arg)) {
       DPRINTF("config/nhddl: skipping IOP init\n");
       setNoInit(1);
-    } else if (!strcmp(OPTION_FAKEDEV9, arg)) {
-      DPRINTF("config/nhddl: will fake DEV9\n");
-      setFakeDEV9(1);
     } else if (!strcmp(OPTION_PROBE_DELAY, arg)) {
       DPRINTF("config/nhddl: using probe delay %s\n", val);
       setProbeDelay(val ? atoi(val) : 0);

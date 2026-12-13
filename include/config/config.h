@@ -24,9 +24,8 @@ typedef struct {
   char rootPath[PATH_MAX + 1];
   char neutrinoPath[PATH_MAX + 1];
   // Forwarder mode-exclusive flags:
-  char *image;  // Used along with the device argument to turn NHDDL into a simple Neutrino forwarder
-  int noInit;   // If set, will skip module initializaton and rely on already loaded modules
-  int fakeDEV9; // If set, will enable DEV9 faking
+  char *image; // Used along with the device argument to turn NHDDL into a simple Neutrino forwarder
+  int noInit;  // If set, will skip module initializaton and rely on already loaded modules
   // UI flags:
   VModeType vmode;       // Video mode
   int widescreen;        // If 1, UI will be scaled for widescreen. Not applicable in 720p.
@@ -46,7 +45,6 @@ const char *getNHDDLRawRoot(void);
 const char *getNeutrinoPath(void);
 const char *getImage(void);
 int getNoInit(void);
-int getFakeDEV9(void);
 VModeType getVMode(void);
 int getWidescreen(void);
 int getFolderView(void);
@@ -61,7 +59,6 @@ void setNHDDLRoot(const char *v);
 void setNeutrinoPath(const char *v);
 void setImage(const char *v);
 void setNoInit(int v);
-void setFakeDEV9(int v);
 void setVMode(VModeType v);
 void setWidescreen(int v);
 void setFolderView(int v);

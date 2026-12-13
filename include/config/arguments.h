@@ -30,6 +30,9 @@ void freeArgumentList(ArgumentList *result);
 // Retrieves argument from the list
 Argument *getArgument(ArgumentList *target, const char *argumentName);
 
+// Removes and frees the first argument with the given name, if present.
+void removeArgument(ArgumentList *target, const char *argumentName);
+
 // Creates new argument and inserts it into the list
 Argument *insertArgument(ArgumentList *target, const char *argumentName, char *value);
 

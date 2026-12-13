@@ -9,8 +9,17 @@ static int isKnownTableArg(const char *name) {
   if (!name)
     return 1;
   static const char *known[] = {
-      NEUTRINO_GC_ARG,   NEUTRINO_GSM_ARG,   NEUTRINO_LOGO_ARG,    NEUTRINO_DBC_ARG,   NEUTRINO_PATH_MC0,
-      NEUTRINO_PATH_MC1, NEUTRINO_PATH_ATA0, NEUTRINO_PATH_ATA0ID, NEUTRINO_PATH_ATA1, NULL,
+      NEUTRINO_GC_ARG,
+      NEUTRINO_GSM_ARG,
+      NEUTRINO_LOGO_ARG,
+      NEUTRINO_DBC_ARG,
+      NEUTRINO_BSD_ARG,
+      NEUTRINO_PATH_MC0,
+      NEUTRINO_PATH_MC1,
+      NEUTRINO_PATH_ATA0,
+      NEUTRINO_PATH_ATA0ID,
+      NEUTRINO_PATH_ATA1,
+      NULL,
   };
   for (int i = 0; known[i]; i++) {
     if (!strcmp(name, known[i]))
@@ -50,7 +59,7 @@ void neutrinoArgEditorRebuildRows(NeutrinoArgEditor *ed) {
     if (titleTarget) {
       ed->rowKind[r] = RK_TITLE_FAV;
       ed->rowSub[r++] = 0;
-      if (titleTarget->device && (titleTarget->device->type == Device_ATA || titleTarget->device->type == Device_HDD)) {
+      if (titleTarget->device && neutrinoGetAlternativeBSD(titleTarget->device->type)) {
         ed->rowKind[r] = RK_TITLE_FAKE;
         ed->rowSub[r++] = 0;
       }

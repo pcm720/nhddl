@@ -19,7 +19,6 @@ const char *getNHDDLRoot(void) {
 const char *getNeutrinoPath(void) { return config.neutrinoPath; }
 const char *getImage(void) { return config.image; }
 int getNoInit(void) { return config.noInit; }
-int getFakeDEV9(void) { return config.fakeDEV9; }
 VModeType getVMode(void) { return config.vmode; }
 int getWidescreen(void) { return config.widescreen; }
 int getFolderView(void) { return config.folderView; }
@@ -45,7 +44,6 @@ void setImage(const char *v) {
   config.image = v ? strdup(v) : NULL;
 }
 void setNoInit(int v) { config.noInit = v; }
-void setFakeDEV9(int v) { config.fakeDEV9 = v; }
 void setVMode(VModeType v) { config.vmode = v; }
 void setWidescreen(int v) { config.widescreen = v; }
 void setFolderView(int v) { config.folderView = v; }

@@ -13,7 +13,6 @@ typedef enum {
   TitleFlag_None = 0,
   // Flags stored in cache
   TitleFlag_Favorite = (1 << 0),
-  TitleFlag_FakeDEV9 = (1 << 1), // If set, will enable DEV9 faking
   // Compressed formats
   TitleFlag_ZSO = (1 << 2),
   TitleFlag_CSO = (1 << 3),
@@ -22,7 +21,7 @@ typedef enum {
 } TitleFlags;
 
 // Used to mask off flags that should be stored in title cache
-#define CachedTitleFlagsMask (TitleFlag_Favorite | TitleFlag_FakeDEV9)
+#define CachedTitleFlagsMask (TitleFlag_Favorite)
 
 // An entry in TargetList
 typedef struct Target {

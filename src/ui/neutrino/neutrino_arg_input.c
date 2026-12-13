@@ -8,6 +8,7 @@
 #include "ui/ui_shared.h"
 #include "ui/views/file_selector_scene.h"
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 static void pathSetNotify(NeutrinoArgEditor *ed, const char *argName, const char *fullPath) {
@@ -113,9 +114,23 @@ ViewResult neutrinoArgEditorOnInput(NeutrinoArgEditor *ed, int padInput) {
     } else if (k == RK_TITLE_FAV && ed->titleTarget) {
       uint32_t f = ed->titleTarget->flags ^ TitleFlag_Favorite;
       updateTargetFlagsAndPersist(ed->titleTarget->device, ed->titleTarget, f);
-    } else if (k == RK_TITLE_FAKE && ed->titleTarget) {
-      uint32_t f = ed->titleTarget->flags ^ TitleFlag_FakeDEV9;
-      updateTargetFlagsAndPersist(ed->titleTarget->device, ed->titleTarget, f);
+    } else if (k == RK_TITLE_FAKE && ed->titleTarget && ed->titleTarget->device) {
+      const char *alt = neutrinoGetAlternativeBSD(ed->titleTarget->device->type);
+      if (alt) {
+        Argument *bsd = getArgument(ed->list, NEUTRINO_BSD_ARG);
+        int on = bsd && !bsd->isDisabled && bsd->value && !strcmp(bsd->value, alt);
+        if (on) {
+          removeArgument(ed->list, NEUTRINO_BSD_ARG);
+        } else if (bsd) {
+          if (bsd->value)
+            free(bsd->value);
+          bsd->value = strdup(alt);
+          bsd->isDisabled = 0;
+        } else {
+          insertArgument(ed->list, NEUTRINO_BSD_ARG, (char *)alt);
+        }
+        neutrinoArgNotifyListMutated(ed);
+      }
     } else if (k == RK_GC) {
       ed->gcState ^= NEUTRINO_GC_OPTIONS[s].bit;
       neutrinoArgMarshalGcToList(ed->gcState, ed->list);

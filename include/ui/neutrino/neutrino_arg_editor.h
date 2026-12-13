@@ -9,7 +9,7 @@ struct BackendDevice;
 typedef struct Target Target;
 
 typedef enum {
-  // Hub: plain toggles + sub-panels for gc/gsm/paths/raw. titleTarget NULL = global.cnf (no Favorite/Fake DEV9 rows).
+  // Hub: plain toggles + sub-panels for gc/gsm/paths/raw. titleTarget NULL = global.cnf
   NeutrinoLayout_TitleHub = 0,
 } NeutrinoLayout;
 
@@ -37,8 +37,9 @@ typedef struct NeutrinoArgEditor {
 } NeutrinoArgEditor;
 
 // pathRootDevice: mount for path picker (use metadata device when set).
-// titleTarget: NULL for global Neutrino (main menu); else Favorite/Fake DEV9 on hub when applicable.
-void neutrinoArgEditorInit(NeutrinoArgEditor *ed, ArgumentList *list, struct BackendDevice *pathRootDevice, Target *titleTarget, NeutrinoLayout layout);
+// titleTarget: NULL for global Neutrino (main menu); else Favorite/alternative BSD when applicable.
+void neutrinoArgEditorInit(NeutrinoArgEditor *ed, ArgumentList *list, struct BackendDevice *pathRootDevice, Target *titleTarget,
+                           NeutrinoLayout layout);
 
 // Optional: invoked when Neutrino argument list content changes (paths, -gc/-gsm, flags, raw enable/disable).
 void neutrinoArgEditorSetOnListMutated(NeutrinoArgEditor *ed, void (*fn)(void *userdata), void *userdata);

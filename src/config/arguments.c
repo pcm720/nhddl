@@ -156,6 +156,25 @@ Argument *getArgument(ArgumentList *target, const char *argumentName) {
   return NULL;
 }
 
+void removeArgument(ArgumentList *target, const char *argumentName) {
+  Argument *arg = getArgument(target, argumentName);
+  if (!target || !arg)
+    return;
+  if (arg->prev)
+    arg->prev->next = arg->next;
+  else
+    target->first = arg->next;
+  if (arg->next)
+    arg->next->prev = arg->prev;
+  else
+    target->last = arg->prev;
+  arg->prev = NULL;
+  arg->next = NULL;
+  freeArgument(arg);
+  if (target->total > 0)
+    target->total--;
+}
+
 // Creates new argument and inserts it into the list
 Argument *insertArgument(ArgumentList *target, const char *argumentName, char *value) {
   Argument *arg = newArgument(argumentName, value);

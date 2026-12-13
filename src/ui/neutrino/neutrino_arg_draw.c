@@ -79,9 +79,7 @@ void neutrinoArgEditorClampScroll(NeutrinoArgEditor *ed, int visibleRows) {
     ed->scroll = maxScroll;
 }
 
-static int pathKeyColumnWidth(void) {
-  return fontCalcDimensions(FONT_DEFAULT, NEUTRINO_PATH_ATA0ID) + SCENE_KEEPOUT;
-}
+static int pathKeyColumnWidth(void) { return fontCalcDimensions(FONT_DEFAULT, NEUTRINO_PATH_ATA0ID) + SCENE_KEEPOUT; }
 
 static int rawKeyColumnWidth(const NeutrinoArgEditor *ed) {
   int maxW = fontCalcDimensions(FONT_DEFAULT, "-?");
@@ -159,20 +157,17 @@ void neutrinoArgEditorDraw(NeutrinoArgEditor *ed, GSGLOBAL *gs, int zOrder, int 
     } else if (k == RK_FLAG_DBC) {
       uiDrawChoiceRow(gs, leftX, rightX, y, lineH, zOrder, col, ed->dbcOn, neutrinoStr(UI_N_STR_FLAG_DBC));
     } else if (k == RK_MENU_GC) {
-      fontRenderInRect(FONT_DEFAULT, leftX, y, rightX, y + lineH, FONT_ALIGN_LEFT | FONT_ALIGN_VCENTER, zOrder, neutrinoStr(UI_N_STR_MENU_GC),
-                       col);
+      fontRenderInRect(FONT_DEFAULT, leftX, y, rightX, y + lineH, FONT_ALIGN_LEFT | FONT_ALIGN_VCENTER, zOrder, neutrinoStr(UI_N_STR_MENU_GC), col);
       fontRenderInRect(FONT_DEFAULT, leftX, y, rightX, y + lineH, FONT_ALIGN_RIGHT | FONT_ALIGN_VCENTER, zOrder, ">", HeaderTextColor);
     } else if (k == RK_MENU_GSM) {
-      fontRenderInRect(FONT_DEFAULT, leftX, y, rightX, y + lineH, FONT_ALIGN_LEFT | FONT_ALIGN_VCENTER, zOrder, neutrinoStr(UI_N_STR_MENU_GSM),
-                       col);
+      fontRenderInRect(FONT_DEFAULT, leftX, y, rightX, y + lineH, FONT_ALIGN_LEFT | FONT_ALIGN_VCENTER, zOrder, neutrinoStr(UI_N_STR_MENU_GSM), col);
       fontRenderInRect(FONT_DEFAULT, leftX, y, rightX, y + lineH, FONT_ALIGN_RIGHT | FONT_ALIGN_VCENTER, zOrder, ">", HeaderTextColor);
     } else if (k == RK_MENU_PATHS) {
       fontRenderInRect(FONT_DEFAULT, leftX, y, rightX, y + lineH, FONT_ALIGN_LEFT | FONT_ALIGN_VCENTER, zOrder, neutrinoStr(UI_N_STR_MENU_PATHS),
                        col);
       fontRenderInRect(FONT_DEFAULT, leftX, y, rightX, y + lineH, FONT_ALIGN_RIGHT | FONT_ALIGN_VCENTER, zOrder, ">", HeaderTextColor);
     } else if (k == RK_MENU_RAW) {
-      fontRenderInRect(FONT_DEFAULT, leftX, y, rightX, y + lineH, FONT_ALIGN_LEFT | FONT_ALIGN_VCENTER, zOrder, neutrinoStr(UI_N_STR_MENU_RAW),
-                       col);
+      fontRenderInRect(FONT_DEFAULT, leftX, y, rightX, y + lineH, FONT_ALIGN_LEFT | FONT_ALIGN_VCENTER, zOrder, neutrinoStr(UI_N_STR_MENU_RAW), col);
       fontRenderInRect(FONT_DEFAULT, leftX, y, rightX, y + lineH, FONT_ALIGN_RIGHT | FONT_ALIGN_VCENTER, zOrder, ">", HeaderTextColor);
     } else if (k == RK_RAW_NONE) {
       fontRenderInRect(FONT_DEFAULT, leftX + UI_SEL_LABEL_INDENT, y, rightX, y + lineH, FONT_ALIGN_LEFT | FONT_ALIGN_VCENTER, zOrder,
@@ -195,8 +190,10 @@ void neutrinoArgEditorDraw(NeutrinoArgEditor *ed, GSGLOBAL *gs, int zOrder, int 
     } else if (k == RK_TITLE_FAV && ed->titleTarget) {
       int on = (ed->titleTarget->flags & TitleFlag_Favorite) ? 1 : 0;
       uiDrawChoiceRow(gs, leftX, rightX, y, lineH, zOrder, col, on, neutrinoStr(UI_N_STR_FAVORITE));
-    } else if (k == RK_TITLE_FAKE && ed->titleTarget) {
-      int on = (ed->titleTarget->flags & TitleFlag_FakeDEV9) ? 1 : 0;
+    } else if (k == RK_TITLE_FAKE && ed->titleTarget && ed->titleTarget->device) {
+      const char *alt = neutrinoGetAlternativeBSD(ed->titleTarget->device->type);
+      Argument *bsd = getArgument(ed->list, NEUTRINO_BSD_ARG);
+      int on = alt && bsd && !bsd->isDisabled && bsd->value && !strcmp(bsd->value, alt);
       uiDrawChoiceRow(gs, leftX, rightX, y, lineH, zOrder, col, on, neutrinoStr(UI_N_STR_FAKE_DEV9));
     }
     y += lineH;

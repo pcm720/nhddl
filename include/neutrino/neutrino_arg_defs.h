@@ -20,6 +20,9 @@ typedef struct NeutrinoGsmOption {
 #define NEUTRINO_GSM_ARG "gsm"
 #define NEUTRINO_LOGO_ARG "logo"
 #define NEUTRINO_DBC_ARG "dbc"
+#define NEUTRINO_BSD_ARG "bsd"
+#define NEUTRINO_BSD_ATA_NET "ata-net"
+#define NEUTRINO_BSD_UDPFS_HDD "udpfs-hdd"
 
 #define NEUTRINO_PATH_MC0 "mc0"
 #define NEUTRINO_PATH_MC1 "mc1"
