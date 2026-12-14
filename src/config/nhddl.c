@@ -19,9 +19,10 @@ const char optionsFile[] = "nhddl.cnf";
 #define OPTION_DEVICE "device"
 #define OPTION_PROBE_DELAY "probe_delay"
 #define OPTION_NEUTRINO "neutrino"
-// Forwarder mode-exclusive flags
+// argv-only options
 #define OPTION_IMAGE "dvd"
 #define OPTION_NO_INIT "noinit"
+#define OPTION_RESET "reset"
 // UI flags
 #define OPTION_VMODE "video"
 #define OPTION_WIDESCREEN "widescreen"
@@ -172,6 +173,9 @@ void parseArgv(int argc, char *argv[]) {
     } else if (!strcmp(OPTION_NO_INIT, arg)) {
       DPRINTF("config/nhddl: skipping IOP init\n");
       setNoInit(1);
+    } else if (!strcmp(OPTION_RESET, arg)) {
+      DPRINTF("config/nhddl: forcing IOP reset\n");
+      setReset(1);
     } else if (!strcmp(OPTION_PROBE_DELAY, arg)) {
       DPRINTF("config/nhddl: using probe delay %s\n", val);
       setProbeDelay(val ? atoi(val) : 0);
@@ -278,11 +282,6 @@ int saveOptions(void) {
   }
   if (!err && getNeutrinoPath()[0] != '\0') {
     snprintf(line, sizeof(line), FMT_OPTION_STR, OPTION_NEUTRINO, getNeutrinoPath());
-    if (writeOptionLine(fd, line))
-      err = -EIO;
-  }
-  if (!err && getNoInit()) {
-    snprintf(line, sizeof(line), FMT_OPTION_FLAG, OPTION_NO_INIT);
     if (writeOptionLine(fd, line))
       err = -EIO;
   }

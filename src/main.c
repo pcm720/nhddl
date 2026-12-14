@@ -177,6 +177,11 @@ static int initRootDevice(char *argv0) {
     if (getNHDDLRawRoot()[0] == '\0')
       setNHDDLRoot(cwd);
     DPRINTF("main: using host path %s\n", getNHDDLRawRoot());
+    // Force full IOP init if reset is set.
+    if (getReset()) {
+      DPRINTF("main: forcing IOP reset for host CWD\n");
+      goto reboot;
+    }
     if (initDevicesNoReset())
       return -ENXIO;
     return 0;
