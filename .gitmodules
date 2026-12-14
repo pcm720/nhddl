@@ -4,3 +4,9 @@
 [submodule "third_party/freetype/freetype"]
 	path = third_party/freetype/freetype
 	url = https://github.com/freetype/freetype.git
+[submodule "iop/net/smb/usmb2"]
+	path = iop/net/smb/usmb2
+	url = https://github.com/sahlberg/usmb2.git
+[submodule "iop/net/nfs/unfs4"]
+	path = iop/net/nfs/unfs4
+	url = https://github.com/sahlberg/unfs4.git

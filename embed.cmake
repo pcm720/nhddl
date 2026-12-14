@@ -27,6 +27,8 @@ set(LOCAL_IRX_FILES
     dhcp
     ministack
     udpfs_ioman
+    smb_ioman
+    nfs_ioman
 )
 
 # mmceman
@@ -42,7 +44,7 @@ add_custom_command(
     COMMENT "Building mmceman"
 )
 
-# smap, dhcp, ministack, udpfs_ioman
+# smap, dhcp, ministack, udpfs_ioman, smb_ioman, nfs_ioman
 add_custom_command(
     OUTPUT
         ${CMAKE_CURRENT_BINARY_DIR}/smap.irx
@@ -86,6 +88,28 @@ add_custom_command(
     WORKING_DIRECTORY
         ${CMAKE_CURRENT_SOURCE_DIR}/iop/net/udpfs
     COMMENT "Building udpfs"
+)
+add_custom_command(
+    OUTPUT
+        ${CMAKE_CURRENT_BINARY_DIR}/nfs_ioman.irx
+    COMMAND make -C ${CMAKE_CURRENT_SOURCE_DIR}/iop/net/nfs NFS_IOMAN=1
+    COMMAND ${CMAKE_COMMAND} -E rename
+        ${CMAKE_CURRENT_SOURCE_DIR}/iop/net/nfs/irx/nfs_ioman.irx
+        ${CMAKE_CURRENT_BINARY_DIR}/nfs_ioman.irx
+    WORKING_DIRECTORY
+        ${CMAKE_CURRENT_SOURCE_DIR}/iop/net/nfs
+    COMMENT "Building nfs"
+)
+add_custom_command(
+    OUTPUT
+        ${CMAKE_CURRENT_BINARY_DIR}/smb_ioman.irx
+    COMMAND make -C ${CMAKE_CURRENT_SOURCE_DIR}/iop/net/smb SMB_IOMAN=1
+    COMMAND ${CMAKE_COMMAND} -E rename
+        ${CMAKE_CURRENT_SOURCE_DIR}/iop/net/smb/irx/smb_ioman.irx
+        ${CMAKE_CURRENT_BINARY_DIR}/smb_ioman.irx
+    WORKING_DIRECTORY
+        ${CMAKE_CURRENT_SOURCE_DIR}/iop/net/smb
+    COMMENT "Building smb"
 )
 
 foreach(IRX_FILE ${IRX_FILES})
