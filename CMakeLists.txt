@@ -57,6 +57,7 @@ set(SOURCES
     src/neutrino/argv.c
     src/neutrino/locate.c
     src/neutrino/launcher.c
+    src/neutrino/netcfg.c
 
     # Config
     src/config/arguments.c

@@ -6,7 +6,9 @@
 #include "devices/hdd.h"
 #include "devices/utils.h"
 #include "dprintf.h"
+#include "neutrino/netcfg.h"
 #include "neutrino/neutrino_arg_defs.h"
+#include <errno.h>
 #include <limits.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -17,6 +19,7 @@ static char isoArgument[] = "dvd";
 static char bsdArgument[] = "bsd";
 static char bsdfsArgument[] = "bsdfs";
 static char qbArgument[] = "qb";
+static char cwdArgument[] = "cwd";
 
 // Neutrino bsd values
 #define BSD_ATA "ata"
@@ -37,6 +40,22 @@ static void overrideArgument(ArgumentList *arguments, const char *name, char *va
   if (!arguments || !name || getArgument(arguments, name))
     return;
   appendArgument(arguments, newArgument(name, value));
+}
+
+// Copies dirname of getNeutrinoPath() into out. Returns 0 on success.
+static int getNeutrinoDirectory(char *out, size_t outSize) {
+  const char *path = getNeutrinoPath();
+  if (!path || !path[0] || !out || outSize == 0)
+    return -EINVAL;
+  const char *slash = strrchr(path, '/');
+  if (!slash)
+    return -EINVAL;
+  size_t len = (size_t)(slash - path);
+  if (len == 0 || len >= outSize)
+    return -EINVAL;
+  memcpy(out, path, len);
+  out[len] = '\0';
+  return 0;
 }
 
 // Assembles argument lists into argv for loader.elf.
@@ -138,6 +157,20 @@ int launchTarget(Target *target, ArgumentList *arguments) {
     removeArgument(arguments, qbArgument);
   else
     overrideArgument(arguments, qbArgument, "");
+
+  // Effective BSD: enabled CNF entry wins over device default
+  Argument *bsdArg = getArgument(arguments, bsdArgument);
+  const char *effectiveBSD = (bsdArg && !bsdArg->isDisabled && bsdArg->value && bsdArg->value[0]) ? bsdArg->value : bsdValue;
+
+  char neutrinoDir[PATH_MAX];
+  if (!getNeutrinoDirectory(neutrinoDir, sizeof(neutrinoDir))) {
+    // Point Neutrino at its install tree unless CNF already set -cwd
+    overrideArgument(arguments, cwdArgument, neutrinoDir);
+    // Update Neutrino network config for the target BSD
+    if (syncNeutrinoNetworkConfig(neutrinoDir, effectiveBSD))
+      DPRINTF("neutrino: failed to update current network config in Neutrino\n");
+  } else
+    DPRINTF("neutrino: cannot derive Neutrino directory from %s\n", getNeutrinoPath());
 
   DPRINTF("neutrino: updating last launched title\n");
   if (updateLastLaunchedTitle(target))

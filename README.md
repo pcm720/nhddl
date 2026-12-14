@@ -126,8 +126,7 @@ UDPFS requires the PS2 IP address. NHDDL fills `ip` from, in order:
 
 `IPCONFIG.DAT` format: `<PS2_IP> <SUBNET_MASK> <GATEWAY>` (e.g. `192.168.1.111 255.255.255.0 192.168.1.1`).
 
-Make sure to set the IP address in Neutrino config files (as of Neutrino 1.8.0, `config/bsd-udpfs.toml` and `config/bsd-udpfs-hdd.toml`).  
-Consult Neutrino documentation for more details.
+At launch, NHDDL writes the PS2 IP into Neutrino’s `config/bsd-udpfs.toml` / `bsd-udpfs-hdd.toml` (and SMB/NFS BSD configs when those are used) and passes `-cwd` to the Neutrino install directory, which must be writable.
 
 Recommended UDPFS server implementations:
 - [udpfsd](https://github.com/pcm720/udpfsd) by pcm720
@@ -185,7 +184,8 @@ When the launch directory (CWD) is available, NHDDL still loads `nhddl.cnf` and 
 For example, to force UDPFS mode: `nhddl.elf -device=udpfs` (with `ipconfig.cnf` beside the ELF, or `IPCONFIG.DAT` on a memory card).
 
 If NHDDL receives `-dvd=<path to the image file>`, it will skip UI initialization and directly launch Neutrino while respecting all arguments specified in argument files.  
-Add `-noinit` argument to skip IOP initialization (make sure all required modules are already loaded).
+Add `-noinit` argument to skip IOP initialization (make sure all required modules are already loaded).  
+Add `-reset` to force an IOP reboot even when launching from `host:`
 
 See [this file](examples/nhddl.cnf) for a list of all supported launcher options and their possible values.
 
@@ -251,7 +251,7 @@ PS2 network and backend server settings are stored in separate files next to `nh
 Empty `ip`/ `mask`/`gw` after `ipconfig.cnf` are filled from `mc?:/SYS-CONF/IPCONFIG.DAT` when network modules initialize.  
 If `ip` remains empty or is set to `dhcp`, NHDDL requests an IP address via DHCP.
 
-Neutrino still reads its own `config/bsd-udpfs.toml`/`config/bsd-udpfs-hdd.toml`/`bsd-smb.toml`/`bsd-nfs.toml` for game launch. NHDDL does not update those files.
+At game launch, NHDDL syncs matching module `args` into Neutrino’s `config/bsd-*.toml` (UDPFS/UDPBD: ministack `ip=`; SMB/NFS: ministack plus driver modules with mask/gw/server fields from these CNFs) and sets `-cwd` to the Neutrino install directory so those files are loaded. The Neutrino directory must be writable.
 
 #### Adding a UI language
 
