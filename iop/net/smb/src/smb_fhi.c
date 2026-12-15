@@ -6,6 +6,7 @@
  *
  * Arguments: ip= mask= gw= srv= user= pass= share=
  */
+#include <fcntl.h>
 #include <irx.h>
 #include <loadcore.h>
 #include <stdio.h>
@@ -144,7 +145,7 @@ static int open_files(void)
                 if (fhi.file[i].path[0] == 0) {
                         continue;
                 }
-                fids[i] = smb_open(fhi.file[i].path);
+                fids[i] = smb_open(fhi.file[i].path, O_RDONLY);
                 if (fids[i] == NULL) {
                         printf("smb_fhi: open %s failed\n", fhi.file[i].path);
                         return -1;

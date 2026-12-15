@@ -5,7 +5,7 @@ SMB_IOMAN ?= 0
 SMB_FHI   ?= 0
 
 IOP_CFLAGS  += -mno-check-zero-division -I../smap/include -I../ministack/include \
-	-I$(USMB2_DIR) -I$(USMB2_DIR)/z80 -DRS232_TPS=100 \
+	-I$(USMB2_DIR) -I$(USMB2_DIR)/z80 -DRS232_TPS=100 -DUSMB2_SIZE=4096 \
 	-DUSMB2_FEATURE_TINY_TCP -DUSMB2_FEATURE_NTLM -DUSMB2_FEATURE_DIRECT_READ
 
 # SMB_STATS=1: timings of the reads in smb_fhi.irx, broadcast to UDP port 18194
@@ -18,7 +18,9 @@ IOP_OBJS_COMMON = smb_conn.o ps2smap.o usmb2.o ntlm.o md4c.o md5.o hmac-md5.o \
 IOP_OBJS_COMMON += imports.o
 
 ifeq ($(SMB_IOMAN),1)
-  IOP_CFLAGS += -DFEATURE_SMB_IOMAN
+  IOP_CFLAGS += -DFEATURE_SMB_IOMAN \
+	-DUSMB2_FEATURE_OPENDIR -DUSMB2_FEATURE_STAT -DUSMB2_FEATURE_WRITE \
+	-DUSMB2_FEATURE_MKDIR -DUSMB2_FEATURE_UNLINK -DUSMB2_FEATURE_CLOSE
   IOP_OBJS = smb_ioman.o $(IOP_OBJS_COMMON)
   IOP_OBJS_DIR = obj.smb_ioman/
   IOP_BIN = smb_ioman.irx

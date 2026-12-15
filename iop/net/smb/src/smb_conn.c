@@ -14,6 +14,9 @@
 #include "ps2iop-compat.h"
 #include "smb_conn.h"
 
+/* From ministack; avoid pulling mstack.h (ntohs clash with ps2iop-compat). */
+void ip_set_tcp_handler(int (*handler)(const uint8_t *hdr, uint16_t hdr_len));
+
 /* The IP packets are built in, and received to, ps2smap's outgoing frame */
 #define BUF_SIZE 1500
 static tcp_context_t tcp;
@@ -23,6 +26,13 @@ static uint32_t ip, mask = 0xffffff00, gw, srv;
 static char user[32], pass[32], share[64];
 
 struct usmb2_context *smb;
+
+/* Clear ministack TCP hook before this IRX unloads on connect failure. */
+static void smb_disconnect(void)
+{
+        usmb2_tcp = NULL;
+        ip_set_tcp_handler(NULL);
+}
 
 static uint32_t parse_ip(const char *s)
 {
@@ -78,68 +88,91 @@ int smb_connect(void)
 {
         iop_sys_clock_t t;
         char unc[96];
-        int rc;
+        int rc, attempt;
 
         sprintf(unc, "\\\\%d.%d.%d.%d\\%s", (int)(srv >> 24), (int)(srv >> 16) & 0xff, (int)(srv >> 8) & 0xff, (int)srv & 0xff, share);
 
-        tcp.ip.pkt = ps2smap_pkt_buffer();
-        tcp.ip.pkt_size = BUF_SIZE;
-        tcp.ip.saddr = htonl(ip);
-        tcp.ip.daddr = htonl(srv);
-        /* A new port each time, the server may still have the last one */
-        GetSystemTime(&t);
-        tcp.src_port = htons(40000 + (t.lo & 0x3fff));
-        tcp.dst_port = htons(445);
-        /* Before ps2smap_init(): its receive handler reads the port */
-        ps2smap_set_port(&tcp.src_port);
-        if (ps2smap_init(ip, mask, gw)) {
-                return -1;
-        }
+        for (attempt = 1; attempt <= 5; attempt++) {
+                tcp.ip.pkt = ps2smap_pkt_buffer();
+                tcp.ip.pkt_size = BUF_SIZE;
+                tcp.ip.saddr = htonl(ip);
+                tcp.ip.daddr = htonl(srv);
+                /* A new port each time, the server may still have the last one */
+                GetSystemTime(&t);
+                tcp.src_port = htons(40000 + (t.lo & 0x3fff));
+                tcp.dst_port = htons(445);
+                /* Before ps2smap_init(): its receive handler reads the port */
+                ps2smap_set_port(&tcp.src_port);
+                if (ps2smap_init(ip, mask, gw)) {
+                        smb_disconnect();
+                        goto retry;
+                }
 
-        if (tcp_connect(&tcp) < 0) {
-                printf("smb: no connection to %s\n", unc);
-                return -1;
+                if (tcp_connect(&tcp) < 0) {
+                        printf("smb: no connection to %s (%d/5)\n", unc, attempt);
+                        smb_disconnect();
+                        goto retry;
+                }
+                usmb2_tcp = &tcp;
+                smb = usmb2_init_context(0, user, pass);
+                if (smb == NULL) {
+                        printf("smb: login as %s failed (%d/5)\n", user, attempt);
+                        smb_disconnect();
+                        goto retry;
+                }
+                rc = usmb2_treeconnect(smb, unc);
+                if (rc) {
+                        printf("smb: tree connect to %s failed (%d/5)\n", unc, attempt);
+                        free(smb);
+                        smb = NULL;
+                        smb_disconnect();
+                        goto retry;
+                }
+                return 0;
+        retry:
+                if (attempt < 5) {
+                        DelayThread(1000 * 1000);
+                }
         }
-        usmb2_tcp = &tcp;
-        smb = usmb2_init_context(0, user, pass);
-        if (smb == NULL) {
-                printf("smb: login as %s failed\n", user);
-                return -1;
-        }
-        rc = usmb2_treeconnect(smb, unc);
-        if (rc) {
-                printf("smb: tree connect to %s failed\n", unc);
-                free(smb);
-                smb = NULL;
-                return -1;
-        }
-        return 0;
+        return -1;
 }
 
-uint8_t *smb_open(const char *path)
+int smb_normalize_path(const char *path, char *name)
 {
-        char name[SMB_NAME_MAX + 1];
         int i;
 
+        if (!path || !name) {
+                return -1;
+        }
         while (*path == '/' || *path == '\\') {
                 path++;
         }
         if (strlen(path) > SMB_NAME_MAX) {
                 printf("smb: path too long: %s\n", path);
-                return NULL;
+                return -1;
         }
         for (i = 0; path[i]; i++) {
                 name[i] = path[i] == '/' ? '\\' : path[i];
         }
         name[i] = 0;
-        return usmb2_open(smb, name, O_RDONLY);
+        return 0;
 }
 
-/* The most one READ asks for: what usmb2 can take at once */
+uint8_t *smb_open(const char *path, int mode)
+{
+        char name[SMB_NAME_MAX + 1];
+
+        if (smb_normalize_path(path, name)) {
+                return NULL;
+        }
+        return usmb2_open(smb, name, mode);
+}
+
+/* The most one READ/WRITE asks for: what usmb2 can take at once */
 #ifdef USMB2_FEATURE_DIRECT_READ
-#define READ_MAX 65536
+#define IO_MAX 65536
 #else
-#define READ_MAX 2048
+#define IO_MAX 2048
 #endif
 
 int smb_pread(uint8_t *fid, void *buf, int count, uint64_t offset)
@@ -147,7 +180,7 @@ int smb_pread(uint8_t *fid, void *buf, int count, uint64_t offset)
         int done, n, rc;
 
         for (done = 0; done < count; done += rc) {
-                n = count - done > READ_MAX ? READ_MAX : count - done;
+                n = count - done > IO_MAX ? IO_MAX : count - done;
                 rc = usmb2_pread(smb, fid, (uint8_t *)buf + done, n, offset + done);
                 if (rc <= 0 || rc > n) {
                         return done ? done : -1;
@@ -158,3 +191,22 @@ int smb_pread(uint8_t *fid, void *buf, int count, uint64_t offset)
         }
         return done;
 }
+
+#ifdef USMB2_FEATURE_WRITE
+int smb_pwrite(uint8_t *fid, const void *buf, int count, uint64_t offset)
+{
+        int done, n, rc;
+
+        for (done = 0; done < count; done += rc) {
+                n = count - done > IO_MAX ? IO_MAX : count - done;
+                rc = usmb2_pwrite(smb, fid, (uint8_t *)buf + done, n, offset + done);
+                if (rc <= 0 || rc > n) {
+                        return done ? done : -1;
+                }
+                if (rc < n) {
+                        return done + rc;
+                }
+        }
+        return done;
+}
+#endif
