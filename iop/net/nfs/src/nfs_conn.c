@@ -14,6 +14,9 @@
 #include "ps2iop-compat.h"
 #include "nfs_conn.h"
 
+/* From ministack; avoid pulling mstack.h (ntohs clash with ps2iop-compat). */
+void ip_set_tcp_handler(int (*handler)(const uint8_t *hdr, uint16_t hdr_len));
+
 #define BUF_SIZE 1500
 static uint8_t tcp_buf[BUF_SIZE] __attribute__((aligned(4)));
 static tcp_context_t tcp;
@@ -23,6 +26,13 @@ static uint32_t ip, mask = 0xffffff00, gw, srv, uid, gid;
 static char export[128];
 
 struct unfs4_context *nfs;
+
+/* Clear ministack TCP hook before this IRX unloads on connect failure. */
+static void nfs_disconnect(void)
+{
+        unfs4_tcp = NULL;
+        ip_set_tcp_handler(NULL);
+}
 
 static uint32_t parse_ip(const char *s)
 {
@@ -67,54 +77,67 @@ void nfs_args(int argc, char *argv[])
 int nfs_connect(void)
 {
         iop_sys_clock_t t;
+        int attempt;
 
-        tcp.ip.pkt = tcp_buf;
-        tcp.ip.pkt_size = BUF_SIZE;
-        tcp.ip.saddr = htonl(ip);
-        tcp.ip.daddr = htonl(srv);
-        /*
-         * A new port each time, the server may still have the last one.
-         * Below 1024, as a Linux export wants unless it is "insecure".
-         */
-        GetSystemTime(&t);
-        tcp.src_port = htons(512 + (t.lo & 0x1ff));
-        tcp.dst_port = htons(2049);
-        /* Before ps2smap_init(): its receive handler reads the port */
-        ps2smap_set_port(&tcp.src_port);
-        if (ps2smap_init(ip, mask, gw)) {
-                return -1;
-        }
+        for (attempt = 1; attempt <= 5; attempt++) {
+                tcp.ip.pkt = tcp_buf;
+                tcp.ip.pkt_size = BUF_SIZE;
+                tcp.ip.saddr = htonl(ip);
+                tcp.ip.daddr = htonl(srv);
+                /*
+                 * A new port each time, the server may still have the last one.
+                 * Below 1024, as a Linux export wants unless it is "insecure".
+                 */
+                GetSystemTime(&t);
+                tcp.src_port = htons(512 + (t.lo & 0x1ff));
+                tcp.dst_port = htons(2049);
+                /* Before ps2smap_init(): its receive handler reads the port */
+                ps2smap_set_port(&tcp.src_port);
+                if (ps2smap_init(ip, mask, gw)) {
+                        nfs_disconnect();
+                        goto retry;
+                }
 
-        if (tcp_connect(&tcp) < 0) {
-                printf("nfs: no connection to %d.%d.%d.%d\n", (int)(srv >> 24), (int)(srv >> 16) & 0xff, (int)(srv >> 8) & 0xff, (int)srv & 0xff);
-                return -1;
+                if (tcp_connect(&tcp) < 0) {
+                        printf("nfs: no connection to %d.%d.%d.%d (%d/5)\n",
+                               (int)(srv >> 24), (int)(srv >> 16) & 0xff, (int)(srv >> 8) & 0xff, (int)srv & 0xff, attempt);
+                        nfs_disconnect();
+                        goto retry;
+                }
+                unfs4_tcp = &tcp;
+                nfs = unfs4_init_context(0, uid, gid);
+                if (nfs == NULL) {
+                        nfs_disconnect();
+                        goto retry;
+                }
+                /* unfs4.h asks for xids from a clock */
+                nfs->xid = t.lo;
+                if (unfs4_mount(nfs, export)) {
+                        printf("nfs: mount of %s failed (%d/5)\n", export, attempt);
+                        free(nfs);
+                        nfs = NULL;
+                        nfs_disconnect();
+                        goto retry;
+                }
+                return 0;
+        retry:
+                if (attempt < 5) {
+                        DelayThread(1000 * 1000);
+                }
         }
-        unfs4_tcp = &tcp;
-        nfs = unfs4_init_context(0, uid, gid);
-        if (nfs == NULL) {
-                return -1;
-        }
-        /* unfs4.h asks for xids from a clock */
-        nfs->xid = t.lo;
-        if (unfs4_mount(nfs, export)) {
-                printf("nfs: mount of %s failed\n", export);
-                free(nfs);
-                nfs = NULL;
-                return -1;
-        }
-        return 0;
+        return -1;
 }
 
-uint8_t *nfs_open(const char *path)
+uint8_t *nfs_open(const char *path, int mode)
 {
-        return unfs4_open(nfs, path, O_RDONLY);
+        return unfs4_open(nfs, path, mode);
 }
 
-/* The most one READ asks for: what unfs4 can take at once */
+/* The most one READ/WRITE asks for: what unfs4 can take at once */
 #ifdef UNFS4_FEATURE_DIRECT_READ
-#define READ_MAX 65536
+#define IO_MAX 65536
 #else
-#define READ_MAX 2048
+#define IO_MAX 2048
 #endif
 
 int nfs_pread(uint8_t *fh, void *buf, int count, uint64_t offset)
@@ -122,7 +145,7 @@ int nfs_pread(uint8_t *fh, void *buf, int count, uint64_t offset)
         int done, n, rc;
 
         for (done = 0; done < count; done += rc) {
-                n = count - done > READ_MAX ? READ_MAX : count - done;
+                n = count - done > IO_MAX ? IO_MAX : count - done;
                 rc = unfs4_pread(nfs, fh, (uint8_t *)buf + done, n, offset + done);
                 if (rc <= 0 || rc > n) {
                         return done ? done : -1;
@@ -133,3 +156,22 @@ int nfs_pread(uint8_t *fh, void *buf, int count, uint64_t offset)
         }
         return done;
 }
+
+#ifdef UNFS4_FEATURE_WRITE
+int nfs_pwrite(uint8_t *fh, const void *buf, int count, uint64_t offset)
+{
+        int done, n, rc;
+
+        for (done = 0; done < count; done += rc) {
+                n = count - done > IO_MAX ? IO_MAX : count - done;
+                rc = unfs4_pwrite(nfs, fh, (uint8_t *)buf + done, n, offset + done);
+                if (rc <= 0 || rc > n) {
+                        return done ? done : -1;
+                }
+                if (rc < n) {
+                        return done + rc;
+                }
+        }
+        return done;
+}
+#endif
