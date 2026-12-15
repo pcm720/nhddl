@@ -12,6 +12,7 @@
 #include <iopcontrol.h>
 #include <iopheap.h>
 #include <kernel.h>
+#include <libcdvd.h>
 #include <loadfile.h>
 #include <sbv_patches.h>
 #include <sifrpc.h>
@@ -52,6 +53,10 @@ IRX_DEFINE(smap);
 IRX_DEFINE(dhcp);
 IRX_DEFINE(ministack);
 IRX_DEFINE(udpfs_ioman);
+IRX_DEFINE(smb_ioman);
+IRX_DEFINE(nfs_ioman);
+IRX_DEFINE(dvrdrv);
+IRX_DEFINE(dvrfile);
 IRX_DEFINE(ps2hdd_osd);
 IRX_DEFINE(ps2fs);
 #ifdef ENABLE_PRINTF
@@ -77,9 +82,13 @@ typedef struct ModuleListEntry {
 // Used to keep track of loaded devices and modules
 uint32_t loadedModules = -1;
 uint32_t loadedDevices = 0;
+// PSX mode. Doesn't change between simple IOP resets
+static int psxMode = 0;
 
 // Initializes SMAP arguments
 char *initMinistackArguments(uint32_t *argLength);
+char *initSMBArguments(uint32_t *argLength);
+char *initNFSArguments(uint32_t *argLength);
 // Initializes PS2HDD arguments
 char *initPS2HDDArguments(uint32_t *argLength);
 // Initializes PS2FS arguments
@@ -105,15 +114,21 @@ static ModuleListEntry moduleList[] = {
     // Backend modules
     //
     // DEV9
-    INT_MODULE(ps2dev9, Device_ATA | Device_HDD | Device_UDPFS | Device_iLink, NULL, Device_None),
+    INT_MODULE(ps2dev9, Device_ATA | Device_HDD | Device_UDPFS | Device_SMB | Device_NFS | Device_iLink | Device_DVR, NULL, Device_None),
     // BDM
     INT_MODULE(bdm, Device_ATA | Device_HDD | Device_USB | Device_MX4SIO | Device_iLink, NULL, Device_None),
     // FAT/exFAT
     INT_MODULE(bdmfs_fatfs, Device_ATA | Device_HDD | Device_USB | Device_MX4SIO | Device_iLink, NULL, Device_None),
-    // UDPFS
-    INT_MODULE(smap, Device_UDPFS, NULL, Device_None),
-    INT_MODULE(ministack, Device_UDPFS, &initMinistackArguments, Device_None),
+    // Network devices
+    INT_MODULE(smap, Device_UDPFS | Device_SMB | Device_NFS, NULL, Device_None),
+    INT_MODULE(ministack, Device_UDPFS | Device_SMB | Device_NFS, &initMinistackArguments, Device_None),
     INT_MODULE(udpfs_ioman, Device_UDPFS, NULL, Device_None),
+    // NFS and SMB are exclusive due to ministack supporting only one registered TCP handler
+    INT_MODULE(smb_ioman, Device_SMB, &initSMBArguments, Device_NFS),
+    INT_MODULE(nfs_ioman, Device_NFS, &initNFSArguments, Device_SMB),
+    // PSX DVR
+    INT_MODULE(dvrdrv, Device_DVR, NULL, Device_None),
+    INT_MODULE(dvrfile, Device_DVR, NULL, Device_None),
     // exFAT on internal HDD
     INT_MODULE(ata_bd, Device_ATA | Device_HDD, NULL, Device_None),
     // USBD
@@ -171,7 +186,7 @@ static int loadBasicModules(int tolerateFailures) {
       if (!strcmp(moduleList[i].name, "ppctty"))
         continue;
       if (!tolerateFailures) {
-        DPRINTF("devices error: failed to load %s: %d\n", moduleList[i].name, ret);
+        DPRINTF("devices: error: failed to load %s: %d\n", moduleList[i].name, ret);
         return ret;
       }
       // PS2Link already has iomanX/fileXio/dev9 loaded
@@ -189,37 +204,103 @@ static int loadBasicModules(int tolerateFailures) {
   return 0;
 }
 
-// Reboots IOP and initializes basic devices
-int rebootIOP() {
-  DPRINTF("devices: rebooting IOP\n");
-  if (loadedModules != -1)
-    cleanupRootMount();
-
-  fileXioExit();
-  while (!SifIopReset("", 0)) {
-  };
-  while (!SifIopSync()) {
-  };
-
-  // Initialize the RPC manager
-  sceSifInitRpc(0);
-  applyModuleLoadPatches();
-
-  loadedModules = 0;
-  loadedDevices = 0;
+// Load basic modules, pad, and root device modules after an IOP wipe
+static int finishBasicInit(void) {
   int res = loadDeviceModules(Device_Basic);
   if (res)
     return res;
-  // Initialize pad library
   initPad();
 
-  // Ensure root device is always available
   const char *root = getNHDDLRawRoot();
   if (root) {
     DeviceType rootType = guessDeviceType(root);
     if (rootType != Device_None && rootType != Device_Basic)
       loadDeviceModules(rootType);
   }
+  return 0;
+}
+
+// Reboots IOP and initializes basic devices (doesn't change PSX mode)
+int rebootIOP(void) {
+  DPRINTF("devices: rebooting IOP\n");
+  if (loadedModules != -1)
+    cleanupRootMount();
+
+  if (loadedDevices & Device_Basic)
+    closePad();
+  fileXioExit();
+  while (!SifIopReset("", 0)) {
+  };
+  while (!SifIopSync()) {
+  };
+
+  sceSifInitRpc(0);
+  applyModuleLoadPatches();
+
+  loadedModules = 0;
+  loadedDevices = 0;
+  return finishBasicInit();
+}
+
+int isPSXMode(void) { return psxMode; }
+
+// Reboots IOP with rom0:OSDCNF, sends sceCdNoticeGameStart and reboots IOP
+static int applyNoticeGameStart(u8 disableDVRP) {
+  if (loadedModules != -1)
+    cleanupRootMount();
+
+  if (loadedDevices & Device_Basic)
+    closePad();
+  fileXioExit();
+
+  while (!SifIopReset("rom0:UDNL rom0:OSDCNF", 0)) {
+  };
+  while (!SifIopSync()) {
+  };
+  sceSifInitRpc(0);
+
+  sceCdInit(SCECdINoD);
+  u32 stat;
+  int result;
+  do {
+    result = sceCdNoticeGameStart(disableDVRP, &stat);
+  } while ((result == 0) || (stat & 0x80));
+  sceCdInit(SCECdEXIT);
+
+  while (!SifIopReset("", 0)) {
+  };
+  while (!SifIopSync()) {
+  };
+  sceSifInitRpc(0);
+  applyModuleLoadPatches();
+
+  loadedModules = 0;
+  loadedDevices = 0;
+  return 0;
+}
+
+// Enter PSX mode to enable DVR access
+// Reloads basic modules
+int enterPSXMode(void) {
+  if (!isPSXConsole() || psxMode)
+    return 0;
+
+  DPRINTF("devices: entering PSX mode\n");
+  if (applyNoticeGameStart(0))
+    return -EIO;
+  psxMode = 1;
+  return finishBasicInit();
+}
+
+// Leave PSX mode. Reboots the IOP
+int enterPS2Mode(void) {
+  if (!isPSXConsole() || !psxMode)
+    return 0;
+
+  DPRINTF("devices: entering PS2 mode\n");
+  if (applyNoticeGameStart(1))
+    return -EIO;
+  psxMode = 0;
   return 0;
 }
 
@@ -231,6 +312,7 @@ int initDevicesNoReset(void) {
 
   loadedModules = 0;
   loadedDevices = 0;
+  psxMode = 0;
   int res = loadBasicModules(1);
   if (res)
     return res;
@@ -240,8 +322,14 @@ int initDevicesNoReset(void) {
 
 // Loads device modules
 int loadDeviceModules(DeviceType dtype) {
-  if (loadedModules == -1)
-    rebootIOP();
+  // Enter PSX mode only when DVR modules are first needed
+  if ((dtype & Device_DVR) && !psxMode) {
+    if (enterPSXMode())
+      return -EIO;
+  } else if (loadedModules == -1) {
+    if (rebootIOP())
+      return -EIO;
+  }
 
   if (loadedDevices & dtype)
     return 0;
@@ -253,7 +341,8 @@ int loadDeviceModules(DeviceType dtype) {
     if (moduleList[i].conflictingDevices & loadedDevices) {
       // Requested type conflicts with already-loaded devices; reboot and reload non-conflicting
       targetDevice |= (loadedDevices & ~getConflictingDeviceTypes(dtype));
-      rebootIOP();
+      if (rebootIOP())
+        return -EIO;
       break;
     }
   }
@@ -267,7 +356,7 @@ int loadDeviceModules(DeviceType dtype) {
       if (ret) {
         if (!strcmp(moduleList[i].name, "ppctty")) // ppctty will fail on non-PPC consoles
           continue;
-        DPRINTF("devices error: failed to load %s: %d\n", moduleList[i].name, ret);
+        DPRINTF("devices: error: failed to load %s: %d\n", moduleList[i].name, ret);
         return ret;
       }
       loadedModules |= (1 << i);
@@ -338,7 +427,7 @@ static int sendDHCPRequest(void) {
   ret = SifExecModuleBuffer(dhcp_irx, size_dhcp_irx, strlen(arg) + 1, arg, &modres);
   // MODULE_NO_RESIDENT_END (1) is the expected result for this module
   if (ret < 0) {
-    DPRINTF("devices error: dhcp IRX failed: %d\n", ret);
+    DPRINTF("devices: error: dhcp IRX failed: %d\n", ret);
     SifFreeIopHeap(iop);
     return ret;
   }
@@ -346,7 +435,7 @@ static int sendDHCPRequest(void) {
   memset(&info, 0, sizeof(info));
   SyncDCache(&info, (uint8_t *)&info + sizeof(info));
   if (sceSifGetOtherData(&rdata, iop, &info, sizeof(info), 0) < 0) {
-    DPRINTF("devices error: failed to read DHCP result from IOP\n");
+    DPRINTF("devices: error: failed to read DHCP result from IOP\n");
     SifFreeIopHeap(iop);
     return -EIO;
   }
@@ -354,7 +443,7 @@ static int sendDHCPRequest(void) {
 
   dhcp_netinfo_t *unc = UNCACHED_SEG(&info);
   if (unc->status != DHCP_STATUS_OK) {
-    DPRINTF("devices error: DHCP status %lu\n", (unsigned long)unc->status);
+    DPRINTF("devices: error: DHCP status %lu\n", (unsigned long)unc->status);
     return -ETIMEDOUT;
   }
   formatIPAddress(unc->ip, ipStr, sizeof(ipStr));
@@ -379,7 +468,7 @@ char *initMinistackArguments(uint32_t *argLength) {
     // Acquire a lease if IP is unset or explicitly "dhcp"
     int dhret = sendDHCPRequest();
     if (dhret) {
-      DPRINTF("devices error: DHCP failed: %d\n", dhret);
+      DPRINTF("devices: error: DHCP failed: %d\n", dhret);
       return NULL;
     }
   }
@@ -430,5 +519,74 @@ char *initPS2FSArguments(uint32_t *argLength) {
 
   char *argStr = malloc(sizeof(ps2fsArguments));
   memcpy(argStr, ps2fsArguments, sizeof(ps2fsArguments));
+  return argStr;
+}
+
+// Appends "key=value\0" into buf at *pos. Returns 0 on success.
+static int appendNullArg(char *buf, size_t bufSize, size_t *pos, const char *key, const char *val) {
+  if (!val)
+    val = "";
+  int n = snprintf(buf + *pos, bufSize - *pos, "%s=%s", key, val);
+  if (n < 0 || (size_t)n + 1 >= bufSize - *pos)
+    return -1;
+  *pos += (size_t)n + 1; // Include trailing \0
+  return 0;
+}
+
+char *initSMBArguments(uint32_t *argLength) {
+  const NetworkConfig *nc = getNetworkConfig();
+  if (!nc->smbSrv[0] || !nc->smbShare[0]) {
+    DPRINTF("devices: error: smb.cnf missing srv/share\n");
+    return NULL;
+  }
+
+  char *argStr = calloc(1, 512);
+  if (!argStr)
+    return NULL;
+  size_t pos = 0;
+  if (appendNullArg(argStr, 512, &pos, "ip", nc->ip) || appendNullArg(argStr, 512, &pos, "mask", nc->mask) ||
+      appendNullArg(argStr, 512, &pos, "gw", nc->gw) || appendNullArg(argStr, 512, &pos, "srv", nc->smbSrv) ||
+      appendNullArg(argStr, 512, &pos, "user", nc->smbUser) || appendNullArg(argStr, 512, &pos, "pass", nc->smbPass) ||
+      appendNullArg(argStr, 512, &pos, "share", nc->smbShare)) {
+    free(argStr);
+    return NULL;
+  }
+  *argLength = (uint32_t)pos;
+  return argStr;
+}
+
+char *initNFSArguments(uint32_t *argLength) {
+  const NetworkConfig *nc = getNetworkConfig();
+  if (!nc->nfsSrv[0] || !nc->nfsExport[0]) {
+    DPRINTF("devices: error: nfs.cnf missing srv/export\n");
+    return NULL;
+  }
+
+  char *argStr = calloc(1, 512);
+  if (!argStr)
+    return NULL;
+  size_t pos = 0;
+  char numBuf[16];
+  if (appendNullArg(argStr, 512, &pos, "ip", nc->ip) || appendNullArg(argStr, 512, &pos, "mask", nc->mask) ||
+      appendNullArg(argStr, 512, &pos, "gw", nc->gw) || appendNullArg(argStr, 512, &pos, "srv", nc->nfsSrv) ||
+      appendNullArg(argStr, 512, &pos, "export", nc->nfsExport)) {
+    free(argStr);
+    return NULL;
+  }
+  if (nc->nfsUidSet) {
+    snprintf(numBuf, sizeof(numBuf), "%d", nc->nfsUid);
+    if (appendNullArg(argStr, 512, &pos, "uid", numBuf)) {
+      free(argStr);
+      return NULL;
+    }
+  }
+  if (nc->nfsGidSet) {
+    snprintf(numBuf, sizeof(numBuf), "%d", nc->nfsGid);
+    if (appendNullArg(argStr, 512, &pos, "gid", numBuf)) {
+      free(argStr);
+      return NULL;
+    }
+  }
+  *argLength = (uint32_t)pos;
   return argStr;
 }

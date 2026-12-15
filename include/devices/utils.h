@@ -3,6 +3,9 @@
 
 #include "devices/devices.h"
 
+// Returns non-zero if rom0:PSXVER is present (PSX DESR).
+int isPSXConsole(void);
+
 // Attempts to guess device type from path
 DeviceType guessDeviceType(const char *path);
 

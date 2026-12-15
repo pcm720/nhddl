@@ -11,9 +11,6 @@ extern const char optionsFile[];
 // Parses mode string into DeviceType
 DeviceType parseDevice(const char *modeStr);
 
-// Parses argv[0] for device postfix
-DeviceType parseFilename(const char *path);
-
 // Parses video mode string into enum
 VModeType parseVMode(const char *modeStr);
 

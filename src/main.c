@@ -70,7 +70,6 @@ int main(int argc, char *argv[]) {
   // If root was only found after probe, load CNFs now.
   if (!res && !configLoaded && getNHDDLRawRoot()[0] != '\0')
     loadLauncherConfigs();
-
   DPRINTF("main: starting UI\n");
   uiMain();
   cleanupRootMount();

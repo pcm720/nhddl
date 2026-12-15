@@ -4,12 +4,11 @@
   <img src="img/logo/logo.png">
 </p>
 
-NHDDL is a Neutrino launcher that scans MMCE, APA or _FAT/exFAT-formatted_ BDM devices for ISO files,
-lists them and boots selected ISO via Neutrino.
+NHDDL is a Neutrino launcher that scans supported devices for ISO files, lists them and boots selected ISO via Neutrino.
 
 It displays visual Game ID to trigger per-title settings on the Pixel FX line of products and triggers per-title memory cards on SD2PSX and MemCard PRO2.
 
-Note that this not an attempt at making a Neutrino-based Open PS2 Loader replacement.  
+Note that this is not an attempt at making a Neutrino-based Open PS2 Loader replacement.  
 Since NHDDL only launches Neutrino, PADEMU, IGR, IGS, cheats and other features supported by OPL are _out-of-scope_ unless they are implemented in Neutrino.
 
 ## Usage
@@ -52,11 +51,11 @@ Path settings:
 NHDDL requires a full [Neutrino](https://github.com/rickgaiser/neutrino) installation to be present at one of the following paths:
 
 - `<NHDDL launch directory>/neutrino.elf` (**might be case-sensitive** depending on device)
-- `<>:/neutrino/neutrino.elf` (NHDDL device and storage devices, **might be case-sensitive** depending on device)
+- `<device>:/neutrino/neutrino.elf` (NHDDL device and storage devices, **might be case-sensitive** depending on device)
 - `hdd0:/<OPL partition>/neutrino/neutrino.elf` (APA device, if HDL mode is enabled)  
   `OPL partition` is read from `hdd0:__common/OPL/conf_hdd.cfg`, with `+OPL` or `__common/OPL` used as a fallback
 
-By default, no storage devices are enabled until you set them in `nhddl.cnf` (or via argv/ELF postfix).  
+By default, no storage devices are enabled until you set them in `nhddl.cnf` (or via argv).
 See [this](#launcher-configuration-file) section for details on `nhddl.cnf`.
 
 When the launch directory can be derived from `argv[0]`, NHDDL loads `nhddl.cnf` and network CNFs from that directory **before** rebooting the IOP, so settings survive module reload. Place those files next to `nhddl.elf` when using loaders that reset IOP.
@@ -70,12 +69,11 @@ To use NHDDL:
 
 - Get the [latest `nhddl.elf`](https://github.com/pcm720/nhddl/releases)
 - Copy `nhddl.elf` to your memory card or storage device wherever you want.
-- _Additional step if you need only some of the available modes_:
+- _Additional step if you need only some of the available devices_:
 
 1. Modify `nhddl.cnf` [accordingly](#launcher-configuration-file) and copy it next to `nhddl.elf`.  
    See notes on [the configuration file](#launcher-configuration-file) for more information
-2. When loading NHDDL from APA or BDM, there is no reliable way to get modes from `nhddl.cnf`.  
-   You can [rename the ELF](#forcing-a-specific-mode-via-the-nhddl-elf-file-name) to force a specific mode
+2. When the launch directory cannot be derived from `argv[0]`, pass devices via argv instead (e.g. `nhddl.elf -device=usb`)
 
 - Get the [latest Neutrino release](https://github.com/rickgaiser/neutrino/releases)
 - Copy Neutrino folder to the root of your PS2 memory card or your storage device.
@@ -97,7 +95,7 @@ This will install NHDDL to your memory card along with the PS2 Browser icon.
 
 Updating `nhddl.elf` is as simple as replacing `nhddl.elf` with the latest version.
 
-### Supported modes
+### Supported devices
 
 #### ATA (MBR/GPT-formatted HDD with exFAT partition)
 
@@ -106,8 +104,6 @@ Updating `nhddl.elf` is as simple as replacing `nhddl.elf` with the latest versi
 #### MX4SIO
  
 `device=mx4sio` must be present in `nhddl.cnf`.
-
-Note that **MMCE devices will not be available** when this mode is enabled.
 
 #### USB
 
@@ -128,6 +124,8 @@ UDPFS requires the PS2 IP address. NHDDL fills `ip` from, in order:
 
 At launch, NHDDL writes the PS2 IP into Neutrino’s `config/bsd-udpfs.toml` / `bsd-udpfs-hdd.toml` (and SMB/NFS BSD configs when those are used) and passes `-cwd` to the Neutrino install directory, which must be writable.
 
+UDPFS may be enabled together with SMB or NFS. SMB and NFS cannot be enabled at the same time.
+
 Recommended UDPFS server implementations:
 - [udpfsd](https://github.com/pcm720/udpfsd) by pcm720
   - More optimized for unattended server and router installations
@@ -136,6 +134,22 @@ Recommended UDPFS server implementations:
 - [udpfs-server](https://github.com/rickgaiser/neutrino) by Maximus32
   - Reference Python implementation
 
+#### SMB
+
+`device=smb` must be present in `nhddl.cnf`, with server settings in [`smb.cnf`](examples/smb.cnf) (`srv`, `user`, `pass`, `share`) plus `ipconfig.cnf` for the PS2 address.
+
+The share must allow writes if Neutrino or `nhddl/` config are stored on that share.
+
+Cannot be enabled together with NFS; UDPFS may be combined with SMB.
+
+#### NFS
+
+`device=nfs` must be present in `nhddl.cnf`, with server settings in [`nfs.cnf`](examples/nfs.cnf) (`srv`, `export`, optional `uid`/`gid`) plus `ipconfig.cnf`.
+
+The export must allow writes if Neutrino or `nhddl/` config are stored there.
+
+Cannot be enabled together with SMB; UDPFS may be combined with NFS.
+
 #### iLink
 
 `device=ilink` must be present in `nhddl.cnf`.
@@ -143,6 +157,13 @@ Recommended UDPFS server implementations:
 #### MMCE (SD2PSX, MemCard PRO2)
 
 `device=mmce` must be present in `nhddl.cnf`.
+
+#### DVR (PSX DESR only)
+
+`device=dvr` must be present in `nhddl.cnf`.  
+
+Supported only on PSX DESR consoles (`rom0:PSXVER`).  
+ISOs are searched on `dvr_pfs0:` (`dvr_hdd0:__xcontents`).
 
 #### HD Loader (APA-formatted HDD with HDL partitions)
 
@@ -189,22 +210,6 @@ Add `-reset` to force an IOP reboot even when launching from `host:`
 
 See [this file](examples/nhddl.cnf) for a list of all supported launcher options and their possible values.
 
-### Forcing a specific mode via the NHDDL ELF file name
-
-When loading NHDDL from APA or BDM, there is no reliable way to get modes from `nhddl.cnf` other than passing arguments. However, not a lot of launchers support this.  
-To work around this, you can add a postfix to `nhddl.elf` to force a specific mode:
-
-- `nhddl-ata.elf` — force ATA mode
-- `nhddl-mmce.elf` — force MMCE mode
-- `nhddl-hdl.elf` — force HDL mode
-- `nhddl-udpbd.elf` — force UDPBD mode
-- `nhddl-usb.elf` — force USB mode
-- `nhddl-ilink.elf` — force iLink mode
-- `nhddl-m4s.elf` — force MX4SIO mode
-
-NHDDL will only initialize the mode specified in the file name and respect all other options from `nhddl.cnf` on the storage device.
-When forcing UDPBD mode, make sure you've configured `ipconfig.cnf` or `SYS-CONF/IPCONFIG.DAT` on your memory card.
-
 ## Configuration files
 
 All NHDDL CNFs use one option per line as `name=value` or `name` (no leading `-`).  
@@ -220,7 +225,7 @@ Launcher configuration is read from the `nhddl.cnf` file.
 Configuration file is loaded from one of the following paths:
 
 - `<NHDDL launch directory>/nhddl.cnf` (**might be case-sensitive** depending on device)
-- `massX:/nhddl/nhddl.cnf` (BDM devices, if any of BDM modes are enabled)
+- `massX:/nhddl/nhddl.cnf` (BDM devices, if any of BDM devices are enabled)
 - `hdd0:/<OPL partition>/nhddl/nhddl.cnf` (APA device, if HDL mode is enabled)  
   `OPL partition` is read from `hdd0:__common/OPL/conf_hdd.cfg`, with `+OPL` or `__common/OPL` used as a fallback
 - `mmceX:/nhddl/nhddl.cnf` (MMCE devices, will work even if MMCE mode is _not_ enabled unless MX4SIO mode is set)
@@ -292,7 +297,7 @@ For **known path arguments** (`mc0`, `mc1`, `ata0`, `ata0id`, `ata1`), CNF shoul
 Empty known path arguments (enabled `mc0` with no value) are kept in CNF for per-title overrides but are not passed on launch.
 
 Ensure that paths are as short as possible as the combined length of all arguments cannot exceed approximately 255 characters. If this limit is exceeded, arguments will be truncated when passed to Neutrino, potentially causing unpredictable results such as returning to the PS2 menu or ignoring some arguments.  
-Note that NHDDL always adds `-bsd=<>`, `-dvd=<full path to ISO>`, and `-qb` arguments to load the title, which reduces the actual allowable length below 255 characters.
+Note that NHDDL always adds `-bsd=<>` and `-dvd=<full path to ISO>`, and usually `-qb` (except HDL), which reduces the actual allowable length below 255 characters.
 
 _For a list of valid arguments, see Neutrino README._
 

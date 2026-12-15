@@ -3,6 +3,7 @@
 #include "config/arguments.h"
 #include "config/common.h"
 #include "config/config.h"
+#include "devices/devices.h"
 #include "devices/hdd.h"
 #include "devices/utils.h"
 #include "dprintf.h"
@@ -28,6 +29,9 @@ static char cwdArgument[] = "cwd";
 #define BSD_USB "usb"
 #define BSD_ILINK "ilink"
 #define BSD_MMCE "mmce"
+#define BSD_SMB "smb"
+#define BSD_NFS "nfs"
+#define BSD_DVR "dvr"
 
 // Neutrino bsdfs values
 #define BSDFS_HDL "hdl"
@@ -147,6 +151,15 @@ int launchTarget(Target *target, ArgumentList *arguments) {
   case Device_iLink:
     bsdValue = BSD_ILINK;
     break;
+  case Device_SMB:
+    bsdValue = BSD_SMB;
+    break;
+  case Device_NFS:
+    bsdValue = BSD_NFS;
+    break;
+  case Device_DVR:
+    bsdValue = BSD_DVR;
+    break;
   default:
     DPRINTF("neutrino: error: unsupported device\n");
     return -EINVAL;
@@ -190,6 +203,28 @@ int launchTarget(Target *target, ArgumentList *arguments) {
     overrideArgument(arguments, isoArgument, fullPathBuf);
 
   resolvePathArgsForLaunch(arguments, dev);
+
+  // Enter PS2 mode before non-dvr Neutrino launches and reload modules for -qb
+  if (strcmp(effectiveBSD, BSD_DVR) != 0 && isPSXMode()) {
+    DPRINTF("neutrino: entering PS2 mode before launch\n");
+    if (enterPS2Mode())
+      return -EIO;
+    // HDL drops -qb, other BSDs need modules for -qb
+    if (dev->type != Device_HDD) {
+      int res = loadDeviceModules(Device_Basic);
+      if (res)
+        return res;
+      const char *root = getNHDDLRawRoot();
+      if (root && root[0]) {
+        DeviceType rootType = guessDeviceType(root);
+        if (rootType != Device_None && rootType != Device_Basic && rootType != dev->type)
+          loadDeviceModules(rootType);
+      }
+      res = loadDeviceModules(dev->type);
+      if (res)
+        return res;
+    }
+  }
 
   // Assemble argv
   DPRINTF("neutrino: assembling argv\n");

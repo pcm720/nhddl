@@ -16,6 +16,9 @@ static struct SupportedDevice supportedDevices[] = {
     {"usb", 2, Device_USB},       // USB
     {"mx4sio", 1, Device_MX4SIO}, // MX4SIO
     {"ilink", 1, Device_iLink},   // iLink
+    {"smb", 1, Device_SMB},       // SMB
+    {"nfs", 1, Device_NFS},       // NFS
+    {"dvr_pfs", 1, Device_DVR},   // PSX DVR PFS
 };
 
 #define SUPPORTED_DEVICE_COUNT (sizeof(supportedDevices) / sizeof(supportedDevices[0]))

@@ -16,6 +16,9 @@ typedef enum {
   Device_MX4SIO = (1 << 6),
   Device_iLink = (1 << 7),
   Device_BDM = (1 << 8), // Internal mode for guessed device types. Not used for module init
+  Device_SMB = (1 << 9),
+  Device_NFS = (1 << 10),
+  Device_DVR = (1 << 11), // PSX DESR dvr_hdd0:__xcontents
 } DeviceType;
 
 // Defined initialized device
@@ -29,10 +32,23 @@ typedef struct {
 int loadDeviceModules(DeviceType dtype);
 
 // Reboots IOP and initializes basic devices
-int rebootIOP();
+int rebootIOP(void);
 
 // Load base modules on the current IOP without reset (keeps the host available). Returns 0 on success.
 int initDevicesNoReset(void);
+
+// Enables DVRP by sending sceCdNoticeGameStart.
+// No-op if not DESR or already enabled
+// Reloads basic modules
+int enterPSXMode(void);
+
+// Disables DVRP by sending sceCdNoticeGameStart.
+// No-op if not DESR or already disabled
+// Does not reload modules
+int enterPS2Mode(void);
+
+// Non-zero if DVRP access is enabled
+int isPSXMode(void);
 
 // Returns max device count for the given type and writes base mountpoint (e.g. "ata", "usb") into baseMountpoint buffer. Returns 0 or negative if
 // type has no supported device info.

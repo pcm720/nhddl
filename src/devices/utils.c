@@ -4,14 +4,32 @@
 #include "dprintf.h"
 #include <dirent.h>
 #include <errno.h>
+#include <fcntl.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
 #define NEWLIB_PORT_AWARE
 #include <fileXio_rpc.h>
+#include <fileio.h>
 #include <io_common.h>
 #include <usbhdfsd-common.h>
+
+int isPSXConsole(void) {
+  static int cached = -1;
+  if (cached >= 0)
+    return cached;
+
+  int fd = open("rom0:PSXVER", O_RDONLY);
+  if (fd >= 0) {
+    close(fd);
+    DPRINTF("devices: PSX DESR detected\n");
+    cached = 1;
+  } else
+    cached = 0;
+
+  return cached;
+}
 
 // Attempts to guess device type from path
 DeviceType guessDeviceType(const char *path) {
@@ -31,6 +49,12 @@ DeviceType guessDeviceType(const char *path) {
     return Device_MX4SIO;
   if (!strncmp(path, "ilink", 5))
     return Device_iLink;
+  if (!strncmp(path, "smb", 3))
+    return Device_SMB;
+  if (!strncmp(path, "nfs", 3))
+    return Device_NFS;
+  if (!strncmp(path, "dvr_pfs", 7))
+    return Device_DVR;
   if (!strncmp(path, "mass", 4))
     return Device_BDM;
   return Device_None;
@@ -55,6 +79,12 @@ char *getDeviceString(DeviceType type) {
     return "iLink";
   case Device_MMCE:
     return "MMCE";
+  case Device_SMB:
+    return "SMB";
+  case Device_NFS:
+    return "NFS";
+  case Device_DVR:
+    return "DVR";
   default:
     return "Unknown";
   }

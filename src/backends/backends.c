@@ -25,6 +25,9 @@ static const DeviceType enabledDeviceTypeBits[] = {
   Device_UDPFS,
   Device_MX4SIO,
   Device_iLink,
+  Device_SMB,
+  Device_NFS,
+  Device_DVR,
 };
 static const int numEnabledDeviceTypeBits =
     (int)(sizeof(enabledDeviceTypeBits)/sizeof(enabledDeviceTypeBits[0]));
@@ -207,9 +210,13 @@ int getEnabledDeviceTypesArray(DeviceType *out, int maxCount) {
     return 0;
   DeviceType mask = getEnabledDevices();
   int n = 0;
+  int psx = isPSXConsole();
   for (int i = 0; i < numEnabledDeviceTypeBits && n < maxCount; i++) {
-    if (mask & enabledDeviceTypeBits[i])
-      out[n++] = enabledDeviceTypeBits[i];
+    if (!(mask & enabledDeviceTypeBits[i]))
+      continue;
+    if (enabledDeviceTypeBits[i] == Device_DVR && !psx)
+      continue;
+    out[n++] = enabledDeviceTypeBits[i];
   }
   return n;
 }
@@ -220,8 +227,11 @@ int getSupportedDeviceTypesArray(DeviceType *out, int maxCount) {
   if (!out || maxCount <= 0)
     return 0;
   int n = 0;
+  int psx = isPSXConsole();
   for (int i = 0; i < numEnabledDeviceTypeBits && n < maxCount; i++) {
-      out[n++] = enabledDeviceTypeBits[i];
+    if (enabledDeviceTypeBits[i] == Device_DVR && !psx)
+      continue;
+    out[n++] = enabledDeviceTypeBits[i];
   }
   return n;
 }

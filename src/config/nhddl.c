@@ -41,7 +41,7 @@ DeviceType parseDevice(const char *val) {
     return Device_ATA;
   if (!strncmp(val, "hdl", 3))
     return Device_HDD;
-  if (!strncmp(val, "mx4sio", 3))
+  if (!strncmp(val, "mx4sio", 6))
     return Device_MX4SIO;
   if (!strncmp(val, "udpfs", 5))
     return Device_UDPFS;
@@ -51,17 +51,13 @@ DeviceType parseDevice(const char *val) {
     return Device_iLink;
   if (!strncmp(val, "mmce", 4))
     return Device_MMCE;
+  if (!strncmp(val, "smb", 3))
+    return Device_SMB;
+  if (!strncmp(val, "nfs", 3))
+    return Device_NFS;
+  if (!strncmp(val, "dvr", 3))
+    return Device_DVR;
   return Device_None;
-}
-
-// Parses argv[0] for device postfix
-DeviceType parseFilename(const char *path) {
-  char *val = strrchr(path, '-');
-  if (!val)
-    return Device_None;
-
-  val++;
-  return parseDevice(val);
 }
 
 // Parses video mode string into enum
@@ -113,6 +109,12 @@ static const char *deviceToStr(DeviceType type) {
     return "usb";
   case Device_iLink:
     return "ilink";
+  case Device_SMB:
+    return "smb";
+  case Device_NFS:
+    return "nfs";
+  case Device_DVR:
+    return "dvr";
   }
   return NULL;
 }
@@ -130,7 +132,7 @@ static int writeOptionLine(int fd, const char *line) {
 // Writes one device=<name> line for each bit set in mask. Returns 0 on success.
 static int writeDeviceOptions(int fd, DeviceType mask) {
   static const DeviceType bits[] = {
-      Device_ATA, Device_HDD, Device_MX4SIO, Device_UDPFS, Device_USB, Device_iLink, Device_MMCE,
+      Device_ATA, Device_HDD, Device_MX4SIO, Device_UDPFS, Device_USB, Device_iLink, Device_MMCE, Device_SMB, Device_NFS, Device_DVR,
   };
   char line[64];
   for (size_t i = 0; i < sizeof(bits) / sizeof(bits[0]); i++) {

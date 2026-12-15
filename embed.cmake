@@ -18,6 +18,8 @@ set(IRX_FILES
     IEEE1394_bd_mini
     ps2hdd-osd
     ps2fs
+    dvrdrv
+    dvrfile
 )
 
 # Local IRX files
