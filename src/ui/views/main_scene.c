@@ -232,7 +232,8 @@ static void mainSceneTryFirstSetup(MainSceneData *d) {
     }
   }
   // Empty list after boot: open main menu once so the user can enable devices.
-  if (!ctx->openedMenuOnEmpty && titleListViewCount(&d->listView) == 0) {
+  // Skip if a modal is already open (e.g. START menu)
+  if (!ctx->openedMenuOnEmpty && titleListViewCount(&d->listView) == 0 && viewStackCount(viewStack) <= 1) {
     ctx->openedMenuOnEmpty = 1;
     View *menu = menuGetView();
     menu->userdata = d;

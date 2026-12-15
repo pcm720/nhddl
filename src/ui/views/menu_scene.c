@@ -207,7 +207,7 @@ static ViewResult menuOnInput(View *v, int padInput) {
   }
   if (padInput & PAD_DOWN) {
     s_menuSelection++;
-    if (s_menuSelection == ENTRY_COUNT)
+    if (s_menuSelection >= ENTRY_COUNT)
       s_menuSelection = 0;
     return ViewResult_Continue;
   }
@@ -282,7 +282,10 @@ static int deviceSelectorIsOn(int index, void *userdata) {
 static void deviceSelectorActivate(int index, View *v, void *userdata) {
   if (index < 0 || index >= deviceCount)
     return;
-  enabledDeviceTypes ^= deviceTypes[index];
+  DeviceType t = deviceTypes[index];
+  // Clear mutually exclusive backends before toggle
+  enabledDeviceTypes &= ~getConflictingDeviceTypes(t);
+  enabledDeviceTypes ^= t;
   uiGetContext()->enabledDevices = enabledDeviceTypes;
 }
 
@@ -303,6 +306,7 @@ static ViewResult deviceSelectorOnBack(View *v, void *userdata) {
       }
     }
   }
+  s_menuSelection = 0;
   v->draw = menuDraw;
   v->onInput = menuOnInput;
   return ViewResult_Continue;
