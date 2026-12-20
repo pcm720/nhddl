@@ -7,6 +7,7 @@
 #include "ui/ui_context.h"
 #include "ui/ui_shared.h"
 #include "ui/view.h"
+#include "ui/visual_game_id.h"
 #include "ui/worker/worker.h"
 #include <gsKit.h>
 #include <gsToolkit.h>
@@ -14,6 +15,7 @@
 #include <stdlib.h>
 
 #define SPLASH_FRAMES 90
+#define SPLASH_VGI_FRAMES 3
 
 // Embedded splash PNG (res/icons/splash.png via embed.cmake)
 extern unsigned char icon_splash[] __attribute__((aligned(16)));
@@ -21,10 +23,12 @@ extern unsigned int size_icon_splash;
 
 static View s_view;
 static int s_framesLeft;
+static int s_vgiFramesLeft;
 static GSTEXTURE *s_splashTexture;
 
 static void splashOnEnter(View *v) {
   s_framesLeft = SPLASH_FRAMES;
+  s_vgiFramesLeft = SPLASH_VGI_FRAMES;
   s_splashTexture = calloc(1, sizeof(GSTEXTURE));
   if (s_splashTexture && loadPNGFromMemory(gsGlobal, s_splashTexture, icon_splash, size_icon_splash) != 0) {
     free(s_splashTexture);
@@ -62,6 +66,10 @@ static void splashDraw(View *v, int zOrder) {
       snprintf(u->lineBuf, sizeof(u->lineBuf), "%s", u->version);
       fontRenderString(FONT_DEFAULT, centerVX, logoTopVY + h + 10, FONT_ALIGN_HCENTER, 0, 0, zOrder, u->lineBuf, HeaderTextColor);
     }
+  }
+  if (s_vgiFramesLeft > 0) {
+    uiDrawVisualGameID(gsGlobal, "NHDDL", zOrder + 1);
+    s_vgiFramesLeft--;
   }
 }
 

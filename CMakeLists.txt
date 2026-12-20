@@ -31,6 +31,7 @@ set(SOURCES
     src/ui/scale.c
     src/ui/png.c
     src/ui/draw.c
+    src/ui/visual_game_id.c
     src/ui/icons.c
     src/ui/popup_list.c
     src/ui/strings.c

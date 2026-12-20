@@ -9,6 +9,7 @@
 #include "dprintf.h"
 #include "neutrino/netcfg.h"
 #include "neutrino/neutrino_arg_defs.h"
+#include "ui/visual_game_id.h"
 #include <errno.h>
 #include <limits.h>
 #include <stdio.h>
@@ -231,5 +232,6 @@ int launchTarget(Target *target, ArgumentList *arguments) {
   for (int i = 0; i < argCount; i++)
     DPRINTF("%d: %s\n", i + 1, argv[i]);
 
+  uiFlashVisualGameID(target->id);
   return launchELF(argCount, argv);
 }
