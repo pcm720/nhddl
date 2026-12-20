@@ -122,7 +122,8 @@ UDPFS requires the PS2 IP address. NHDDL fills `ip` from, in order:
 
 `IPCONFIG.DAT` format: `<PS2_IP> <SUBNET_MASK> <GATEWAY>` (e.g. `192.168.1.111 255.255.255.0 192.168.1.1`).
 
-At launch, NHDDL writes the PS2 IP into Neutrino’s `config/bsd-udpfs.toml` / `bsd-udpfs-hdd.toml` (and SMB/NFS BSD configs when those are used) and passes `-cwd` to the Neutrino install directory, which must be writable.
+At launch, NHDDL writes the PS2 IP into Neutrino’s BSD config.  
+The Neutrino directory must be writable.
 
 UDPFS may be enabled together with SMB or NFS. SMB and NFS cannot be enabled at the same time.
 
@@ -256,7 +257,8 @@ PS2 network and backend server settings are stored in separate files next to `nh
 Empty `ip`/ `mask`/`gw` after `ipconfig.cnf` are filled from `mc?:/SYS-CONF/IPCONFIG.DAT` when network modules initialize.  
 If `ip` remains empty or is set to `dhcp`, NHDDL requests an IP address via DHCP.
 
-At game launch, NHDDL syncs matching module `args` into Neutrino’s `config/bsd-*.toml` (UDPFS/UDPBD: ministack `ip=`; SMB/NFS: ministack plus driver modules with mask/gw/server fields from these CNFs) and sets `-cwd` to the Neutrino install directory so those files are loaded. The Neutrino directory must be writable.
+At game launch, NHDDL syncs matching module `args` into Neutrino’s `config/bsd-*.toml` and `config/log-udp.toml`.  
+The Neutrino directory must be writable.
 
 #### Adding a UI language
 
@@ -309,6 +311,8 @@ mc0=/memcard0.bin # known path args: device-relative; mountpoint added at launch
 #mc1=/VMC/memcard1.bin # this argument is disabled
 dbc
 logo
+dev9=share
+#log=udp
 ```
 
 Only enabled (non-commented) arguments get passed to Neutrino (except empty known path args, see above).

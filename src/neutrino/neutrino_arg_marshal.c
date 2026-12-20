@@ -228,10 +228,37 @@ void neutrinoArgParseFlag(const char *argName, ArgumentList *list, int *onOut) {
     *onOut = 1;
 }
 
+void neutrinoArgMarshalValue(const char *argName, const char *value, int on, ArgumentList *list) {
+  Argument *larg = getArgument(list, argName);
+  if (!on) {
+    if (!larg)
+      return;
+    larg->isDisabled = 1;
+    return;
+  }
+  if (!larg) {
+    larg = insertArgument(list, argName, (char *)(value ? value : ""));
+    larg->isDisabled = 0;
+    return;
+  }
+  if (larg->value)
+    free(larg->value);
+  larg->value = strdup(value ? value : "");
+  larg->isDisabled = 0;
+}
+
+void neutrinoArgParseValue(const char *argName, const char *value, ArgumentList *list, int *onOut) {
+  *onOut = 0;
+  Argument *larg = getArgument(list, argName);
+  if (!larg || larg->isDisabled || !value)
+    return;
+  if (larg->value && !strcmp(larg->value, value))
+    *onOut = 1;
+}
+
 void neutrinoArgPathSet(ArgumentList *list, const char *argName, const char *fullPath) {
-  /* Empty path must stay in the list so per-title delta save can write `name` and
-   * override global.cnf; removing the row would omit it from the delta file and global
-   * would win again after reload. */
+  // Keep empty path in the list to avoid global config file
+  // overriding the per-title option after reload
   if (!fullPath || !fullPath[0]) {
     Argument *larg = getArgument(list, argName);
     if (!larg)

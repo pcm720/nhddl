@@ -20,7 +20,6 @@ static char isoArgument[] = "dvd";
 static char bsdArgument[] = "bsd";
 static char bsdfsArgument[] = "bsdfs";
 static char qbArgument[] = "qb";
-static char cwdArgument[] = "cwd";
 
 // Neutrino bsd values
 #define BSD_ATA "ata"
@@ -177,9 +176,6 @@ int launchTarget(Target *target, ArgumentList *arguments) {
 
   char neutrinoDir[PATH_MAX];
   if (!getNeutrinoDirectory(neutrinoDir, sizeof(neutrinoDir))) {
-    // Point Neutrino at its install tree unless CNF already set -cwd
-    overrideArgument(arguments, cwdArgument, neutrinoDir);
-    // Update Neutrino network config for the target BSD
     if (syncNeutrinoNetworkConfig(neutrinoDir, effectiveBSD))
       DPRINTF("neutrino: failed to update current network config in Neutrino\n");
   } else

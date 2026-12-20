@@ -22,7 +22,7 @@ enum {
 static int rewriteFlagsForBSD(const char *bsdName) {
   if (!bsdName || !bsdName[0])
     return TYPE_NONE;
-  if (!strcmp(bsdName, "udpfs") || !strcmp(bsdName, "udpfs-hdd") || !strcmp(bsdName, "udpbd") || !strcmp(bsdName, "udpbd-hdd"))
+  if (!strcmp(bsdName, "udpfs") || !strcmp(bsdName, "udpbd"))
     return TYPE_MINISTACK;
   if (!strcmp(bsdName, "smb"))
     return TYPE_MINISTACK | TYPE_SMB;
@@ -192,24 +192,13 @@ static int buildArgsLine(int type, char *out, size_t outSize) {
   }
 }
 
-int syncNeutrinoNetworkConfig(const char *neutrinoRoot, const char *bsdName) {
-  if (!neutrinoRoot || !neutrinoRoot[0] || !bsdName || !bsdName[0])
+// Rewrites args lines in <neutrinoRoot>/<relPath> for modules matching flags.
+static int syncTomlModuleArgs(const char *neutrinoRoot, const char *relPath, int flags) {
+  if (!neutrinoRoot || !neutrinoRoot[0] || !relPath || !relPath[0] || flags == TYPE_NONE)
     return -EINVAL;
 
-  int flags = rewriteFlagsForBSD(bsdName);
-  if (flags == TYPE_NONE)
-    return 0;
-
-  const char *ip = getIPAddress();
-  if (!ip || !ip[0] || !strcmp(ip, "dhcp")) {
-    DPRINTF("neutrino/netcfg: IP address not valid\n");
-    return -EINVAL;
-  }
-
-  char rel[64];
-  snprintf(rel, sizeof(rel), "config/bsd-%s.toml", bsdName);
   char path[PATH_MAX];
-  joinDevicePath(path, sizeof(path), neutrinoRoot, rel);
+  joinDevicePath(path, sizeof(path), neutrinoRoot, relPath);
   DPRINTF("neutrino/netcfg: syncing %s\n", path);
 
   FILE *in = fopen(path, "r");
@@ -227,6 +216,7 @@ int syncNeutrinoNetworkConfig(const char *neutrinoRoot, const char *bsdName) {
   char line[NETCFG_LINE_MAX];
   int curType = TYPE_NONE;
   int replaced = 0;
+  int changed = 0;
 
   while (fgets(line, sizeof(line), in)) {
     char fileName[64];
@@ -242,6 +232,8 @@ int syncNeutrinoNetworkConfig(const char *neutrinoRoot, const char *bsdName) {
           fclose(in);
           return -ENOMEM;
         }
+        if (strcmp(line, argsLine))
+          changed = 1;
         memcpy(outBuf + outPos, argsLine, alen);
         outPos += alen;
         replaced++;
@@ -267,6 +259,12 @@ int syncNeutrinoNetworkConfig(const char *neutrinoRoot, const char *bsdName) {
     return -ENOENT;
   }
 
+  if (!changed) {
+    DPRINTF("neutrino/netcfg: %s already up to date\n", path);
+    free(outBuf);
+    return 0;
+  }
+
   FILE *out = fopen(path, "w");
   if (!out) {
     DPRINTF("neutrino/netcfg: failed to open %s for writing\n", path);
@@ -281,5 +279,34 @@ int syncNeutrinoNetworkConfig(const char *neutrinoRoot, const char *bsdName) {
     return -EIO;
   }
   DPRINTF("neutrino/netcfg: updated %d lines\n", replaced);
+  return 0;
+}
+
+int syncNeutrinoNetworkConfig(const char *neutrinoRoot, const char *bsdName) {
+  if (!neutrinoRoot || !neutrinoRoot[0])
+    return -EINVAL;
+
+  int flags = rewriteFlagsForBSD(bsdName);
+  const char *ip = getIPAddress();
+  int haveIp = ip && ip[0] && strcmp(ip, "dhcp");
+  if (flags == TYPE_NONE && !haveIp)
+    return 0;
+  if (!haveIp) {
+    DPRINTF("neutrino/netcfg: IP address not valid\n");
+    return -EINVAL;
+  }
+
+  int err = 0;
+  if (flags != TYPE_NONE) {
+    char rel[64];
+    snprintf(rel, sizeof(rel), "config/bsd-%s.toml", bsdName);
+    err = syncTomlModuleArgs(neutrinoRoot, rel, flags);
+    if (err)
+      return err;
+  }
+
+  err = syncTomlModuleArgs(neutrinoRoot, "config/log-udp.toml", TYPE_MINISTACK);
+  if (err)
+    return err;
   return 0;
 }
