@@ -8,8 +8,8 @@
 #include "ui/icons.h"
 #include "ui/layout.h"
 #include "ui/neutrino/neutrino_arg_editor.h"
-#include "ui/ui_context.h"
 #include "ui/strings.h"
+#include "ui/ui_context.h"
 #include "ui/ui_shared.h"
 #include "ui/view.h"
 #include "ui/views/main_scene.h"
@@ -36,18 +36,32 @@ static int s_argsLoaded = 0;
 
 struct View *titleOptionsGetView(void);
 
-#define POPUP_W 240
+#define POPUP_W 280
 #define POPUP_X (SCENE_VW - POPUP_W) / 2
 #define ENTRY_COUNT 2
 static int s_menuSelection = 0;
 
-static const char *selectorEntry(int i) {
-  if (i == 0)
+static Target *selectorSelectedTitle(View *v) {
+  TitleOptionsSelectorData *d = (TitleOptionsSelectorData *)v->userdata;
+  Target *selected = uiGetContext()->selectedTitle;
+  if (d && d->target)
+    selected = d->target;
+  return selected;
+}
+
+static const char *selectorEntry(int i, Target *selected) {
+  if (i == 0) {
+    if (selected && (selected->flags & TitleFlag_Favorite))
+      return uiStr(UI_STR_REMOVE_FROM_FAVORITES);
+    return uiStr(UI_STR_ADD_TO_FAVORITES);
+  }
+  if (i == 1)
     return uiStr(UI_STR_PER_TITLE_OPTIONS);
   return uiStr(UI_STR_GLOBAL_NEUTRINO_OPTIONS);
 }
 
 static void titleOptionsSelectorModalDraw(View *v, int zOrder) {
+  Target *selected = selectorSelectedTitle(v);
   const int POPUP_H = SCENE_KEEPOUT + (SCENE_ROW_SIZE * (ENTRY_COUNT + 2));
   const int vx1 = POPUP_X, vy1 = (SCENE_VH - POPUP_H) / 2;
   const int vx2 = POPUP_X + POPUP_W, vy2 = vy1 + POPUP_H;
@@ -59,16 +73,13 @@ static void titleOptionsSelectorModalDraw(View *v, int zOrder) {
   y += SCENE_ROW_SIZE * 1.5;
   for (int i = 0; i < ENTRY_COUNT; i++) {
     uint64_t col = (i == s_menuSelection) ? ColorSelected : FontMainColor;
-    fontRenderString(FONT_DEFAULT, centerX, y, FONT_ALIGN_HCENTER, 0, 0, zOrder, selectorEntry(i), col);
+    fontRenderString(FONT_DEFAULT, centerX, y, FONT_ALIGN_HCENTER, 0, 0, zOrder, selectorEntry(i, selected), col);
     y += SCENE_ROW_SIZE;
   }
 }
 
 static ViewResult titleOptionsSelectorModalOnInput(View *v, int padInput) {
-  TitleOptionsSelectorData *d = (TitleOptionsSelectorData *)v->userdata;
-  Target *selected = uiGetContext()->selectedTitle;
-  if (d && d->target)
-    selected = d->target;
+  Target *selected = selectorSelectedTitle(v);
   if (padInput & (PAD_TRIANGLE))
     return ViewResult_Pop;
 
@@ -76,9 +87,17 @@ static ViewResult titleOptionsSelectorModalOnInput(View *v, int padInput) {
     return ViewResult_Pop;
 
   if (padInput & PAD_SELECT_ACTION) {
-    if (s_menuSelection == 0)
+    if (s_menuSelection == 0) {
+      uint32_t f = selected->flags ^ TitleFlag_Favorite;
+      updateTargetFlagsAndPersist(selected->device, selected, f);
+      MainSceneData *main = mainSceneGetData();
+      if (main)
+        main->listDirty = 1;
+      return ViewResult_Continue;
+    }
+    if (s_menuSelection == 1)
       s_data.isGlobal = 0;
-    else if (s_menuSelection == 1)
+    else
       s_data.isGlobal = 1;
 
     s_data.target = selected;

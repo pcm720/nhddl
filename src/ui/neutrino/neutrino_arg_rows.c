@@ -1,5 +1,4 @@
 #include "backends/backends.h"
-#include "backends/target.h"
 #include "config/arguments.h"
 #include "devices/devices.h"
 #include "ui/neutrino/neutrino_arg_editor_priv.h"
@@ -14,6 +13,8 @@ static int isKnownTableArg(const char *name) {
       NEUTRINO_LOGO_ARG,
       NEUTRINO_DBC_ARG,
       NEUTRINO_BSD_ARG,
+      NEUTRINO_DEV9_ARG,
+      NEUTRINO_LOG_ARG,
       NEUTRINO_PATH_MC0,
       NEUTRINO_PATH_MC1,
       NEUTRINO_PATH_ATA0,
@@ -55,11 +56,6 @@ static void appendPathRows(NeutrinoArgEditor *ed, int *rInOut) {
 void neutrinoArgEditorRebuildRows(NeutrinoArgEditor *ed) {
   int r = 0;
   if (ed->layout == NeutrinoLayout_TitleHub && ed->panel == 0) {
-    Target *titleTarget = ed->titleTarget;
-    if (titleTarget) {
-      ed->rowKind[r] = RK_TITLE_FAV;
-      ed->rowSub[r++] = 0;
-    }
     ed->rowKind[r] = RK_MENU_GC;
     ed->rowSub[r++] = 0;
     ed->rowKind[r] = RK_MENU_GSM;
@@ -78,9 +74,12 @@ void neutrinoArgEditorRebuildRows(NeutrinoArgEditor *ed) {
       ed->rowKind[r] = RK_FLAG_DBC;
       ed->rowSub[r++] = 0;
     }
-    if (titleTarget && titleTarget->device && neutrinoGetAlternativeBSD(titleTarget->device->type) &&
-        r < NEUTRINO_EDITOR_MAX_ROWS) {
-      ed->rowKind[r] = RK_TITLE_ENABLE_DEV9;
+    if (r < NEUTRINO_EDITOR_MAX_ROWS) {
+      ed->rowKind[r] = RK_FLAG_DEV9;
+      ed->rowSub[r++] = 0;
+    }
+    if (r < NEUTRINO_EDITOR_MAX_ROWS) {
+      ed->rowKind[r] = RK_FLAG_LOG_UDP;
       ed->rowSub[r++] = 0;
     }
   } else if (ed->panel == 1) {

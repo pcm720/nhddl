@@ -1,5 +1,4 @@
 #include "backends/backends.h"
-#include "backends/target.h"
 #include "config/arguments.h"
 #include "config/common.h"
 #include "ui/draw.h"
@@ -187,14 +186,10 @@ void neutrinoArgEditorDraw(NeutrinoArgEditor *ed, GSGLOBAL *gs, int zOrder, int 
         fontRenderInRect(FONT_DEFAULT, leftX + UI_SEL_LABEL_INDENT, y, valueX, y + lineH, FONT_ALIGN_LEFT | FONT_ALIGN_VCENTER, zOrder + 1, key, col);
         fontRenderInRect(FONT_DEFAULT, valueX, y, rightX, y + lineH, FONT_ALIGN_LEFT | FONT_ALIGN_VCENTER, zOrder + 1, valdisp, col);
       }
-    } else if (k == RK_TITLE_FAV && ed->titleTarget) {
-      int on = (ed->titleTarget->flags & TitleFlag_Favorite) ? 1 : 0;
-      uiDrawChoiceRow(gs, leftX, rightX, y, lineH, zOrder, col, on, neutrinoStr(UI_N_STR_FAVORITE));
-    } else if (k == RK_TITLE_ENABLE_DEV9 && ed->titleTarget && ed->titleTarget->device) {
-      const char *alt = neutrinoGetAlternativeBSD(ed->titleTarget->device->type);
-      Argument *bsd = getArgument(ed->list, NEUTRINO_BSD_ARG);
-      int on = alt && bsd && !bsd->isDisabled && bsd->value && !strcmp(bsd->value, alt);
-      uiDrawChoiceRow(gs, leftX, rightX, y, lineH, zOrder, col, on, neutrinoStr(UI_N_STR_ENABLE_DEV9));
+    } else if (k == RK_FLAG_DEV9) {
+      uiDrawChoiceRow(gs, leftX, rightX, y, lineH, zOrder, col, ed->dev9ShareOn, neutrinoStr(UI_N_STR_SHARE_DEV9));
+    } else if (k == RK_FLAG_LOG_UDP) {
+      uiDrawChoiceRow(gs, leftX, rightX, y, lineH, zOrder, col, ed->logUdpOn, neutrinoStr(UI_N_STR_LOG_UDP));
     }
     y += lineH;
   }

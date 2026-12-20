@@ -18,12 +18,14 @@ void uiDrawRectRounded(GSGLOBAL *gs, int vx1, int vy1, int vx2, int vy2, int rad
 // Filled circle. Center and radius in virtual coords.
 void uiDrawCircleFilled(GSGLOBAL *gs, int cx_v, int cy_v, int radius_v, int z, uint64_t color);
 
-// Selection indicator radius Y nudge (font glyphs sit low in the line box).
+// Selection indicator radius
 #define UI_SEL_INDICATOR_R 5
-#define UI_SEL_INDICATOR_OPTICAL_NUDGE 1
+// Y offset for glyphs that sit low in the FONT_DEFAULT line.
+#define UI_SEL_INDICATOR_OFFSET 3
 #define UI_SEL_LABEL_INDENT (UI_SEL_INDICATOR_R * 4)
 
 // Center Y for a selection indicator beside FONT_DEFAULT text in a row of height rowH.
+// Aligns to the fontRenderInRect VCENTER line, then applies UI_SEL_INDICATOR_OFFSET.
 int uiSelectionIndicatorCenterY(int rowY, int rowH);
 
 // Selection indicator: when selected draws a small filled circle at (vx, vy) with radius_v; when not selected draws nothing (for list rows).

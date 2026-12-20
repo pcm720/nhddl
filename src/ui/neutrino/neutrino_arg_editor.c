@@ -34,6 +34,8 @@ void neutrinoArgEditorSyncFromList(NeutrinoArgEditor *ed) {
   neutrinoArgParseGsmFromList(ed->list, &ed->gsmState);
   neutrinoArgParseFlag(NEUTRINO_LOGO_ARG, ed->list, &ed->logoOn);
   neutrinoArgParseFlag(NEUTRINO_DBC_ARG, ed->list, &ed->dbcOn);
+  neutrinoArgParseValue(NEUTRINO_DEV9_ARG, NEUTRINO_DEV9_SHARE, ed->list, &ed->dev9ShareOn);
+  neutrinoArgParseValue(NEUTRINO_LOG_ARG, NEUTRINO_LOG_UDP, ed->list, &ed->logUdpOn);
 }
 
 void neutrinoArgEditorApplyToList(NeutrinoArgEditor *ed) {
@@ -41,4 +43,6 @@ void neutrinoArgEditorApplyToList(NeutrinoArgEditor *ed) {
   neutrinoArgMarshalGsmToList(ed->gsmState, ed->list);
   neutrinoArgMarshalFlag(NEUTRINO_LOGO_ARG, ed->logoOn, ed->list);
   neutrinoArgMarshalFlag(NEUTRINO_DBC_ARG, ed->dbcOn, ed->list);
+  neutrinoArgMarshalValue(NEUTRINO_DEV9_ARG, NEUTRINO_DEV9_SHARE, ed->dev9ShareOn, ed->list);
+  neutrinoArgMarshalValue(NEUTRINO_LOG_ARG, NEUTRINO_LOG_UDP, ed->logUdpOn, ed->list);
 }

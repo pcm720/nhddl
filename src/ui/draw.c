@@ -112,7 +112,14 @@ void uiDrawCircleFilled(GSGLOBAL *gs, int cx_v, int cy_v, int radius_v, int z, u
   circleFilledUniform(gs, cx_v, cy_v, radius_v, z, color);
 }
 
-int uiSelectionIndicatorCenterY(int rowY, int rowH) { return rowY + rowH / 2 + UI_SEL_INDICATOR_OPTICAL_NUDGE; }
+int uiSelectionIndicatorCenterY(int rowY, int rowH) {
+  int lineH = uiFontLineHeight();
+  if (lineH <= 0 || lineH > rowH)
+    lineH = rowH;
+
+  int textTop = rowY + (rowH - lineH) / 2;
+  return textTop + lineH / 2 + UI_SEL_INDICATOR_OFFSET;
+}
 
 // Draw a selection indicator: small filled circle when selected, nothing when not. Center (vx, vy) and radius_v in virtual coords.
 void uiDrawSelectionIndicator(GSGLOBAL *gs, int vx, int vy, int radius_v, int z, uint64_t color, int selected) {

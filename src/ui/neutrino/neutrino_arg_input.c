@@ -1,5 +1,4 @@
 #include "backends/backends.h"
-#include "backends/target.h"
 #include "config/arguments.h"
 #include "devices/pad.h"
 #include "devices/utils.h"
@@ -111,26 +110,14 @@ ViewResult neutrinoArgEditorOnInput(NeutrinoArgEditor *ed, int padInput) {
     } else if (k == RK_MENU_RAW) {
       ed->panel = 4;
       neutrinoArgEditorRebuildRows(ed);
-    } else if (k == RK_TITLE_FAV && ed->titleTarget) {
-      uint32_t f = ed->titleTarget->flags ^ TitleFlag_Favorite;
-      updateTargetFlagsAndPersist(ed->titleTarget->device, ed->titleTarget, f);
-    } else if (k == RK_TITLE_ENABLE_DEV9 && ed->titleTarget && ed->titleTarget->device) {
-      const char *alt = neutrinoGetAlternativeBSD(ed->titleTarget->device->type);
-      if (alt) {
-        Argument *bsd = getArgument(ed->list, NEUTRINO_BSD_ARG);
-        int on = bsd && !bsd->isDisabled && bsd->value && !strcmp(bsd->value, alt);
-        if (on) {
-          removeArgument(ed->list, NEUTRINO_BSD_ARG);
-        } else if (bsd) {
-          if (bsd->value)
-            free(bsd->value);
-          bsd->value = strdup(alt);
-          bsd->isDisabled = 0;
-        } else {
-          insertArgument(ed->list, NEUTRINO_BSD_ARG, (char *)alt);
-        }
-        neutrinoArgNotifyListMutated(ed);
-      }
+    } else if (k == RK_FLAG_DEV9) {
+      ed->dev9ShareOn = !ed->dev9ShareOn;
+      neutrinoArgMarshalValue(NEUTRINO_DEV9_ARG, NEUTRINO_DEV9_SHARE, ed->dev9ShareOn, ed->list);
+      neutrinoArgNotifyListMutated(ed);
+    } else if (k == RK_FLAG_LOG_UDP) {
+      ed->logUdpOn = !ed->logUdpOn;
+      neutrinoArgMarshalValue(NEUTRINO_LOG_ARG, NEUTRINO_LOG_UDP, ed->logUdpOn, ed->list);
+      neutrinoArgNotifyListMutated(ed);
     } else if (k == RK_GC) {
       ed->gcState ^= NEUTRINO_GC_OPTIONS[s].bit;
       neutrinoArgMarshalGcToList(ed->gcState, ed->list);

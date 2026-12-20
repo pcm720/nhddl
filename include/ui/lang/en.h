@@ -82,6 +82,8 @@ static const char *const ui_str_en[UI_STR_COUNT] = {
     "Select file for %s",
     "Path open failed",
 
+    "Add to favorites",
+    "Remove from favorites",
     "Per-title options",
     "Global Neutrino options",
     "Global Neutrino configuration",
@@ -126,8 +128,8 @@ static const char *const neutrino_str_en[UI_N_STR_COUNT] = {
 
     "PS2 logo",
     "Debug colors",
-    "Favorite",
-    "Enable DEV9 (HDD/Network) in-game",
+    "Enable DEV9 (HDD/network) in-game",
+    "Enable UDP logging (port 18194)",
     "(no additional arguments)",
     "(none)",
 

@@ -23,6 +23,8 @@ typedef struct NeutrinoArgEditor {
   uint32_t gsmState;
   int logoOn;
   int dbcOn;
+  int dev9ShareOn;
+  int logUdpOn;
   int rowCount;
 #define NEUTRINO_EDITOR_MAX_ROWS 120
   unsigned char rowKind[NEUTRINO_EDITOR_MAX_ROWS];
@@ -37,7 +39,7 @@ typedef struct NeutrinoArgEditor {
 } NeutrinoArgEditor;
 
 // pathRootDevice: mount for path picker (use metadata device when set).
-// titleTarget: NULL for global Neutrino (main menu); else Favorite/alternative BSD when applicable.
+// titleTarget: NULL for global Neutrino (main menu); else the selected title.
 void neutrinoArgEditorInit(NeutrinoArgEditor *ed, ArgumentList *list, struct BackendDevice *pathRootDevice, Target *titleTarget,
                            NeutrinoLayout layout);
 
