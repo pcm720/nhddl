@@ -19,7 +19,6 @@ set(IRX_FILES
     ps2hdd-osd
     ps2fs
     dvrdrv
-    dvrfile
 )
 
 # Local IRX files
@@ -31,6 +30,7 @@ set(LOCAL_IRX_FILES
     udpfs_ioman
     smb_ioman
     nfs_ioman
+    dvrfile
 )
 
 # mmceman
@@ -113,6 +113,18 @@ add_custom_command(
         ${CMAKE_CURRENT_SOURCE_DIR}/iop/net/smb
     COMMENT "Building smb"
 )
+add_custom_command(
+    OUTPUT
+        ${CMAKE_CURRENT_BINARY_DIR}/dvrfile.irx
+    COMMAND make -C ${CMAKE_CURRENT_SOURCE_DIR}/iop/dvrfile DVRFILE_FS=1
+    COMMAND ${CMAKE_COMMAND} -E rename
+        ${CMAKE_CURRENT_SOURCE_DIR}/iop/dvrfile/irx/dvrfile.irx
+        ${CMAKE_CURRENT_BINARY_DIR}/dvrfile.irx
+    WORKING_DIRECTORY
+        ${CMAKE_CURRENT_SOURCE_DIR}/iop/dvrfile
+    COMMENT "Building dvrfile"
+)
+
 
 foreach(IRX_FILE ${IRX_FILES})
     string(REPLACE "-" "_" irx_name_clean ${IRX_FILE})
