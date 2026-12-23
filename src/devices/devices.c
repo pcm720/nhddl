@@ -56,9 +56,11 @@ IRX_DEFINE(udpfs_ioman);
 IRX_DEFINE(smb_ioman);
 IRX_DEFINE(nfs_ioman);
 IRX_DEFINE(dvrdrv);
+IRX_DEFINE(dvrmisc);
 IRX_DEFINE(dvrfile);
 IRX_DEFINE(ps2hdd_osd);
 IRX_DEFINE(ps2fs);
+IRX_DEFINE(rmmanx);
 #ifdef ENABLE_PRINTF
 IRX_DEFINE(ppctty);
 #endif
@@ -128,6 +130,8 @@ static ModuleListEntry moduleList[] = {
     INT_MODULE(nfs_ioman, Device_NFS, &initNFSArguments, Device_SMB),
     // PSX DVR
     INT_MODULE(dvrdrv, Device_DVR, NULL, Device_None),
+    INT_MODULE(dvrmisc, Device_DVR, NULL, Device_None),
+    INT_MODULE(rmmanx, Device_Remote | Device_DVR, NULL, Device_None),
     INT_MODULE(dvrfile, Device_DVR, NULL, Device_None),
     // exFAT on internal HDD
     INT_MODULE(ata_bd, Device_ATA | Device_HDD, NULL, Device_None),
@@ -204,7 +208,7 @@ static int loadBasicModules(int tolerateFailures) {
   return 0;
 }
 
-// Load basic modules, pad, and root device modules after an IOP wipe
+// Load basic modules, pad, and root device modules after an IOP reboot
 static int finishBasicInit(void) {
   int res = loadDeviceModules(Device_Basic);
   if (res)
@@ -347,6 +351,7 @@ int loadDeviceModules(DeviceType dtype) {
     }
   }
 
+  int reinitPads = 0;
   for (int i = 0; i < MODULE_COUNT; i++) {
     if (loadedModules & (1 << i))
       continue; // Ignore already loaded modules
@@ -368,12 +373,24 @@ int loadDeviceModules(DeviceType dtype) {
       // Explicitly init fileXio
       if (!strcmp(moduleList[i].name, "fileXio"))
         fileXioInit();
+
+      if (moduleList[i].type & Device_Remote) {
+        loadedDevices |= Device_Remote;
+        reinitPads = 1;
+      }
     }
     // Clean up arguments
     if (moduleList[i].argStr != NULL)
       free(moduleList[i].argStr);
   }
   loadedDevices |= targetDevice;
+
+  if (reinitPads) {
+    // Reinit pads
+    closePad();
+    initPad();
+  }
+
   return 0;
 }
 

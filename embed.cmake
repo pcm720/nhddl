@@ -19,6 +19,8 @@ set(IRX_FILES
     ps2hdd-osd
     ps2fs
     dvrdrv
+    dvrmisc
+    rmmanx
 )
 
 # Local IRX files

@@ -19,6 +19,7 @@ typedef enum {
   Device_SMB = (1 << 9),
   Device_NFS = (1 << 10),
   Device_DVR = (1 << 11), // PSX DESR dvr_hdd0:__xcontents
+  Device_Remote = (1 << 12), // Internal mode for remotes. Only used for initializing pad inputs
 } DeviceType;
 
 // Defined initialized device

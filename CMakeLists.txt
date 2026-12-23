@@ -153,6 +153,7 @@ set(EE_LIBS
     png
     z
     freetype
+    rm
 )
 target_link_libraries(${EE_BIN} ${EE_LIBS})
 
