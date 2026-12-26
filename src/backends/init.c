@@ -156,7 +156,7 @@ Target *initializeTargetForImage(const char *image) {
     DPRINTF("devices/init: getting partition LBA and scanning HDL header\n");
     uint32_t lba = getHDDPartitionLBA(image);
     if (lba != -1)
-      target = scanPartition((char *)image, (char *)(image + 5), lba);
+      target = scanPartition((char *)image, (char *)(image + relIdx), lba);
   } else {
     // File-backed target
     res = open(canonicalPath, O_RDONLY);

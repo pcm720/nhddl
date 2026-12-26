@@ -31,13 +31,24 @@ void freeBackendDeviceTitles(struct BackendDevice *device) {
 struct BackendDevice *getBackendDeviceForPath(const char *path) {
   if (!path)
     return NULL;
+  const char *colon = strchr(path, ':');
+  if (!colon)
+    return NULL;
+  size_t prefixLen = (size_t)(colon - path);
+  struct BackendDevice *device = NULL;
+
   int n = getBackendDeviceCount();
   for (int i = 0; i < n; i++) {
     struct BackendDevice *dev = getBackendDeviceAt(i);
-    if (dev && dev->mountpoint && !strncmp(path, dev->mountpoint, strlen(dev->mountpoint)))
+    if (!dev || !dev->mountpoint || strncmp(path, dev->mountpoint, prefixLen))
+      continue;
+    const char *suffix = dev->mountpoint + prefixLen;
+    if (!strcmp(suffix, ":"))
       return dev;
+    if (dev->index == 0 && !strcmp(suffix, "0:"))
+      device = dev;
   }
-  return NULL;
+  return device;
 }
 
 // Copies the mountpoint prefix of path (up to and including the first ':').

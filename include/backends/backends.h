@@ -58,7 +58,7 @@ int initBackend(DeviceType device, int skipDeviceInit);
 // Initializes device, backend and target for the given image path for forwarder boot and returns target.
 // Returns NULL on error.
 Target *initializeTargetForImage(const char *image);
-// Returns the backend device whose mountpoint is a prefix of path, or NULL if none.
+// Finds the backend device for the given path
 struct BackendDevice *getBackendDeviceForPath(const char *path);
 // Copies the mountpoint prefix of path (up to and including the first ':'). Returns 0 on success.
 int getMountpointFromPath(const char *path, char *buf, size_t bufSize);
