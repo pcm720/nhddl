@@ -91,8 +91,14 @@ int pollRM() {
   struct remote_data rmdata = {};
   RMMan_Read(1, 0, &rmdata);
 
-  int res = 0;
+  if (rmdata.status != RM_KEYPRESSED)
+    return 0;
 
+  // Support all PSX remote modes
+  if ((rmdata.button & 0xff) == RM_DESR_MODE_2 || (rmdata.button & 0xff) == RM_DESR_MODE_3)
+    rmdata.button = (rmdata.button & ~0xffu) | RM_DESR_MODE_1;
+
+  int res = 0;
   switch (rmdata.button) {
   case RM_PS2_START:
   case RM_DESR_START:
@@ -117,6 +123,8 @@ int pollRM() {
     res |= PAD_SQUARE;
     break;
   case RM_PS2_TRIANGLE:
+  case RM_DVD_RETURN:
+  case RM_DESR_RETURN:
   case RM_DESR_TRIANGLE_OPTION:
     res |= PAD_TRIANGLE;
     break;
