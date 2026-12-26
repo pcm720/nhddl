@@ -64,7 +64,7 @@ static void renderGameID(GSGLOBAL *gs, const char *gameID, int deinitGSGlobal) {
     gsKit_clear(gs, GS_SETREG_RGBA(0x00, 0x00, 0x00, 0x80));
     uiDrawVisualGameID(gs, gameID, z);
 
-    if (gsGlobal->Mode == GS_MODE_DTV_720P) {
+    if (gs->Mode == GS_MODE_DTV_720P) {
       gsKit_hires_sync(gs);
       gsKit_hires_flip(gs);
     } else {
@@ -84,7 +84,6 @@ void uiFlashVisualGameID(const char *gameID) {
     return;
 
   if (gsGlobal) {
-    int hires = (gsGlobal->Mode == GS_MODE_DTV_720P);
     renderGameID(gsGlobal, gameID, 0);
     return;
   }
