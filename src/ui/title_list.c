@@ -97,18 +97,15 @@ int titleListViewSort(TitleListView *v, int ascending, int favoritesOnTop) {
   Target **arr = malloc((size_t)count * sizeof(Target *));
   if (!arr)
     return -1;
-  for (int i = 0; i < count; i++)
-    arr[i] = titleListViewGetAt(v, i);
+  int i = 0;
+  for (struct TitleListViewNode *n = v->first; n; n = n->next)
+    arr[i++] = n->target;
   s_sortAscending = ascending;
   s_sortFavoritesOnTop = favoritesOnTop ? 1 : 0;
   qsort(arr, (size_t)count, sizeof(Target *), compareTargetForSort);
-  titleListViewClear(v);
-  for (int i = 0; i < count; i++) {
-    if (!appendNode(v, arr[i])) {
-      free(arr);
-      return -1;
-    }
-  }
+  i = 0;
+  for (struct TitleListViewNode *n = v->first; n; n = n->next)
+    n->target = arr[i++];
   free(arr);
   return 0;
 }

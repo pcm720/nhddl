@@ -1,9 +1,6 @@
 #include "ui/ui_context.h"
-#include "config/config.h"
-#include "ui/title_list.h"
 #include "ui/strings.h"
 #include "ui/ui_shared.h"
-#include "ui/view.h"
 #include "ui/views/main_scene.h"
 #include "ui/worker/worker.h"
 #include <string.h>
@@ -17,35 +14,9 @@ void uiContextInit(UiContext *ctx, MainSceneData *main) {
     return;
   memset(ctx, 0, sizeof(*ctx));
   ctx->main = main;
-  ctx->enabledDevices = getEnabledDevices();
 }
 
 UiContext *uiGetContext(void) { return &uiContext; }
-
-static void applyListChanged(UiContext *ctx, MainSceneData *d) {
-  Target *prev = d->rebuildSelectionTarget;
-  if (!prev)
-    prev = ctx->selectedTitle;
-  mainSceneRebuildFromBackends(d);
-  if (prev) {
-    int idx = titleListViewGetIdx(&d->listView, prev);
-    d->selectedIndex = (idx >= 0) ? idx : 0;
-  } else {
-    d->selectedIndex = 0;
-  }
-  d->scrollOffset = 0;
-  d->rebuildSelectionTarget = NULL;
-  ctx->listUpdating = 0;
-
-  int count = titleListViewCount(&d->listView);
-  if (count > 0 && d->selectedIndex >= 0 && d->selectedIndex < count)
-    ctx->selectedTitle = titleListViewGetAt(&d->listView, d->selectedIndex);
-  else
-    ctx->selectedTitle = NULL;
-
-  ctx->marqueeOffset = 0;
-  ctx->marqueeHoldFrames = 0;
-}
 
 void uiPollWorker(void) {
   UiContext *ctx = &uiContext;
@@ -60,13 +31,11 @@ void uiPollWorker(void) {
   if (result.message[0])
     showOSD(result.message, OVERLAY_DURATION_FRAMES);
 
-  if (result.listChanged && d) {
-    // Boot InitList: leave selectedIndex at -1 so mainSceneOnEnter does first-time setup.
-    if (result.type == WorkerJob_InitList && d->selectedIndex < 0)
-      ctx->listUpdating = 0;
-    else
-      applyListChanged(ctx, d);
-  } else if (result.type == WorkerJob_InitList) {
+  if (result.type == WorkerJob_InitList) {
+    // Let the main scene restore the last launched title on its first update.
+    ctx->listUpdating = 0;
+  } else if (result.listChanged && d) {
+    mainSceneRebuildFromBackends(d);
     ctx->listUpdating = 0;
   }
 

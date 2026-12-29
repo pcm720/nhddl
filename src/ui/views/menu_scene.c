@@ -25,33 +25,36 @@
 #include <stdlib.h>
 #include <string.h>
 
-static View s_view;
-static int s_menuSelection = 0;
-static uint32_t enabledDeviceTypes = 0;
-static uint32_t s_deviceMaskAtSubmenuOpen = 0;
-static DeviceType deviceTypes[MAX_DEVICES] = {0};
-static uint8_t deviceCount = 0;
-static VModeType s_pendingVMode = VMode_NONE;
-static int s_pendingWidescreen = 0;
-static int s_pendingFolderView = 0;
-static int s_pendingProbeDelay = 0;
-static int s_pendingAutolaunch = 0;
-static char s_pendingNeutrinoPath[PATH_MAX + 1];
-static char s_pendingLang[8];
+typedef enum {
+  MenuPage_Main,
+  MenuPage_Devices,
+  MenuPage_Options,
+  MenuPage_VideoMode,
+  MenuPage_ProbeDelay,
+  MenuPage_Autolaunch,
+  MenuPage_Language,
+} MenuPage;
 
-static void deviceSelectorPopupDraw(View *v, int zOrder);
-static ViewResult deviceSelectorPopupOnInput(View *v, int padInput);
-static void optionsPopupDraw(View *v, int zOrder);
-static ViewResult optionsPopupOnInput(View *v, int padInput);
-static void videoModePopupDraw(View *v, int zOrder);
-static ViewResult videoModePopupOnInput(View *v, int padInput);
-static void probeDelayPopupDraw(View *v, int zOrder);
-static ViewResult probeDelayPopupOnInput(View *v, int padInput);
-static void autolaunchPopupDraw(View *v, int zOrder);
-static ViewResult autolaunchPopupOnInput(View *v, int padInput);
-static void languagePopupDraw(View *v, int zOrder);
-static ViewResult languagePopupOnInput(View *v, int padInput);
+typedef struct {
+  DeviceType enabledDevices;
+  VModeType vmode;
+  int widescreen;
+  int folderView;
+  int probeDelay;
+  int autolaunch;
+  char neutrinoPath[PATH_MAX + 1];
+  char lang[8];
+} MenuSettings;
+
+static View s_view;
+static MenuPage s_page;
+static int s_menuSelection;
+static MenuSettings s_settings;
+static DeviceType deviceTypes[MAX_DEVICES];
+static uint8_t deviceCount;
+
 static void menuDraw(View *v, int zOrder);
+static ViewResult menuOnInput(View *v, int padInput);
 
 static const int s_probeDelayChoices[] = {0, 3, 5, 10, 15, 20};
 static const int s_autolaunchChoices[] = {0, 3, 5, 10, 15, 30};
@@ -86,71 +89,59 @@ static const char *videoModeToLabel(VModeType v) {
 static void onNeutrinoPathSelected(const char *path, void *userdata) {
   if (!path || !path[0])
     return;
-  snprintf(s_pendingNeutrinoPath, sizeof(s_pendingNeutrinoPath), "%s", path);
+  snprintf(s_settings.neutrinoPath, sizeof(s_settings.neutrinoPath), "%s", path);
   showOSD(uiStr(UI_STR_NEUTRINO_PATH_UPDATED), 120);
 }
 
+static int requestRescan(MainSceneData *d, DeviceType devices, WorkerJobType job, int saveAfterRescan) {
+  if (workerGetState() != WorkerState_Idle)
+    return -1;
+
+  setEnabledDevices(devices);
+  mainSceneBeginBackendResync(d);
+  uiGetContext()->pendingSaveAfterRescan = saveAfterRescan;
+  return workerRequest(job);
+}
+
 static void applyAndSaveSettings(MainSceneData *d) {
-  UiContext *ctx = uiGetContext();
-  DeviceType prevMask = getEnabledDevices();
-  ctx->enabledDevices = enabledDeviceTypes;
-  setEnabledDevices(enabledDeviceTypes);
-  if (s_pendingVMode == VMode_720p)
-    s_pendingWidescreen = 1;
-  setVMode(s_pendingVMode);
-  setWidescreen(s_pendingWidescreen);
-  setFolderView(s_pendingFolderView);
-  setProbeDelay(s_pendingProbeDelay);
-  setAutolaunchTimeout(s_pendingAutolaunch);
-  setNeutrinoPath(s_pendingNeutrinoPath);
-  setLang(s_pendingLang);
-  setUiLanguageByCode(s_pendingLang);
-  uiApplyDisplaySettings();
-
-  if (d && d->folderMode != s_pendingFolderView) {
-    d->folderMode = s_pendingFolderView;
-    if (d->folderMode)
-      folderViewResetRoot(&d->folderView);
-    d->selectedIndex = 0;
-    d->scrollOffset = 0;
-    d->listDirty = 1;
-  }
-
-  if (d && prevMask != enabledDeviceTypes) {
-    d->rebuildSelectionTarget = NULL;
-    mainSceneBeginBackendResync(d);
-    ctx->pendingSaveAfterRescan = 1;
-    if (workerRequest(WorkerJob_Rescan) != 0) {
-      ctx->pendingSaveAfterRescan = 0;
-      ctx->listUpdating = 0;
-      showOSD(uiStr(UI_STR_RESCAN_BUSY), 120);
-    } else {
-      showOSD(uiStr(UI_STR_UPDATING_DEVICES), 120);
-    }
+  int rescan = s_settings.enabledDevices != getEnabledDevices();
+  if (workerGetState() != WorkerState_Idle) {
+    showOSD(uiStr(rescan ? UI_STR_RESCAN_BUSY : UI_STR_SAVE_BUSY), 120);
     return;
   }
 
-  if (workerRequest(WorkerJob_SaveConfig) != 0)
-    showOSD(uiStr(UI_STR_SAVE_BUSY), 120);
+  if (s_settings.vmode == VMode_720p)
+    s_settings.widescreen = 1;
+  int displayChanged = s_settings.vmode != getVMode() || s_settings.widescreen != getWidescreen();
+  setVMode(s_settings.vmode);
+  setWidescreen(s_settings.widescreen);
+  setFolderView(s_settings.folderView);
+  setProbeDelay(s_settings.probeDelay);
+  setAutolaunchTimeout(s_settings.autolaunch);
+  setNeutrinoPath(s_settings.neutrinoPath);
+  setLang(s_settings.lang);
+  setUiLanguageByCode(s_settings.lang);
+  if (displayChanged)
+    uiApplyDisplaySettings();
+
+  if (d->folderMode != s_settings.folderView) {
+    d->folderMode = s_settings.folderView;
+    if (d->folderMode)
+      folderViewResetRoot(&d->folderView);
+    d->listDirty = 1;
+  }
+
+  if (rescan) {
+    if (requestRescan(d, s_settings.enabledDevices, WorkerJob_Rescan, 1) == 0)
+      showOSD(uiStr(UI_STR_UPDATING_DEVICES), 120);
+  } else {
+    workerRequest(WorkerJob_SaveConfig);
+  }
 }
 
 static void menuOnEnter(View *v) {
-  UiContext *ctx = uiGetContext();
-  int coldOpen = (v->draw == menuDraw);
-  enabledDeviceTypes = getEnabledDevices();
-  ctx->enabledDevices = enabledDeviceTypes;
-  deviceCount = getSupportedDeviceTypesArray(deviceTypes, MAX_DEVICES);
-  // Unsaved NHDDL options edits (incl. Neutrino path from file picker) must survive popping the file selector.
-  if (coldOpen) {
-    s_pendingVMode = getVMode();
-    s_pendingWidescreen = getWidescreen();
-    s_pendingFolderView = getFolderView();
-    s_pendingProbeDelay = getProbeDelay();
-    s_pendingAutolaunch = getAutolaunchTimeout();
-    snprintf(s_pendingNeutrinoPath, sizeof(s_pendingNeutrinoPath), "%s", getNeutrinoPath());
-    snprintf(s_pendingLang, sizeof(s_pendingLang), "%s", getLang());
-    s_menuSelection = 0;
-  }
+  // Restore the language preview when returning from a child view.
+  setUiLanguageByCode(s_settings.lang);
 }
 
 #define POPUP_W 240
@@ -175,7 +166,7 @@ static const char *mainMenuEntry(int i) {
   }
 }
 
-static void menuDraw(View *v, int zOrder) {
+static void mainMenuDraw(int zOrder) {
   const int POPUP_H = SCENE_KEEPOUT + (SCENE_ROW_SIZE * (ENTRY_COUNT + 2));
   const int vx1 = POPUP_X, vy1 = (SCENE_VH - POPUP_H) / 2;
   const int vx2 = POPUP_X + POPUP_W, vy2 = vy1 + POPUP_H;
@@ -191,11 +182,8 @@ static void menuDraw(View *v, int zOrder) {
   }
 }
 
-static ViewResult menuOnInput(View *v, int padInput) {
+static ViewResult mainMenuOnInput(View *v, int padInput) {
   MainSceneData *d = (MainSceneData *)v->userdata;
-  UiContext *ctx = uiGetContext();
-  if (ctx->exitRequested)
-    return ViewResult_Pop;
 
   if (padInput & PAD_TRIANGLE)
     return ViewResult_Pop;
@@ -214,35 +202,27 @@ static ViewResult menuOnInput(View *v, int padInput) {
   if (padInput & PAD_SELECT_ACTION) {
     switch (s_menuSelection) {
     case 0:
-      s_deviceMaskAtSubmenuOpen = enabledDeviceTypes;
       s_menuSelection = 0;
-      v->draw = deviceSelectorPopupDraw;
-      v->onInput = deviceSelectorPopupOnInput;
+      s_page = MenuPage_Devices;
       break;
     case MAIN_MENU_NHDDL_OPTIONS:
       s_menuSelection = 0;
-      v->draw = optionsPopupDraw;
-      v->onInput = optionsPopupOnInput;
+      s_page = MenuPage_Options;
       break;
     case 2:
       applyAndSaveSettings(d);
       break;
     case 3:
-      d->rebuildSelectionTarget = NULL;
-      mainSceneBeginBackendResync(d);
-      if (workerRequest(WorkerJob_Rescan) != 0) {
-        ctx->listUpdating = 0;
+      if (requestRescan(d, getEnabledDevices(), WorkerJob_Rescan, 0) != 0)
         showOSD(uiStr(UI_STR_RELOAD_BUSY), 120);
-      } else {
+      else
         showOSD(uiStr(UI_STR_RELOADING), 120);
-      }
       break;
     case 4:
       if (workerRequest(WorkerJob_InvalidateCache) != 0)
         showOSD(uiStr(UI_STR_INVALIDATE_BUSY), 120);
       break;
     case 5:
-      exitModalGetView()->userdata = d;
       viewStackPush(viewStack, exitModalGetView());
       break;
     }
@@ -251,11 +231,23 @@ static ViewResult menuOnInput(View *v, int padInput) {
 }
 
 static void menuOnLeave(View *v) {
-  // Revert selected language when leaving the menu without Save and apply.
+  // Restore the saved language when leaving or covering the menu.
   setUiLanguageByCode(getLang());
 }
 
 struct View *menuGetView(void) {
+  s_page = MenuPage_Main;
+  s_menuSelection = 0;
+  deviceCount = getSupportedDeviceTypesArray(deviceTypes, MAX_DEVICES);
+  s_settings.enabledDevices = getEnabledDevices();
+  s_settings.vmode = getVMode();
+  s_settings.widescreen = getWidescreen();
+  s_settings.folderView = getFolderView();
+  s_settings.probeDelay = getProbeDelay();
+  s_settings.autolaunch = getAutolaunchTimeout();
+  snprintf(s_settings.neutrinoPath, sizeof(s_settings.neutrinoPath), "%s", getNeutrinoPath());
+  snprintf(s_settings.lang, sizeof(s_settings.lang), "%s", getLang());
+
   s_view = (View){
       .type = ViewType_Modal,
       .userdata = NULL,
@@ -276,7 +268,7 @@ static PopupListItem s_deviceItems[MAX_DEVICES];
 static int deviceSelectorIsOn(int index, void *userdata) {
   if (index < 0 || index >= deviceCount)
     return 0;
-  return (enabledDeviceTypes & deviceTypes[index]) != 0;
+  return (s_settings.enabledDevices & deviceTypes[index]) != 0;
 }
 
 static void deviceSelectorActivate(int index, View *v, void *userdata) {
@@ -284,31 +276,21 @@ static void deviceSelectorActivate(int index, View *v, void *userdata) {
     return;
   DeviceType t = deviceTypes[index];
   // Clear mutually exclusive backends before toggle
-  enabledDeviceTypes &= ~getConflictingDeviceTypes(t);
-  enabledDeviceTypes ^= t;
-  uiGetContext()->enabledDevices = enabledDeviceTypes;
+  s_settings.enabledDevices &= ~getConflictingDeviceTypes(t);
+  s_settings.enabledDevices ^= t;
 }
 
 static ViewResult deviceSelectorOnBack(View *v, void *userdata) {
   MainSceneData *d = (MainSceneData *)userdata;
-  UiContext *ctx = uiGetContext();
-  if (enabledDeviceTypes != s_deviceMaskAtSubmenuOpen) {
-    ctx->enabledDevices = enabledDeviceTypes;
-    setEnabledDevices(enabledDeviceTypes);
-    if (d) {
-      d->rebuildSelectionTarget = NULL;
-      mainSceneBeginBackendResync(d);
-      if (workerRequest(WorkerJob_Rescan) != 0) {
-        ctx->listUpdating = 0;
-        showOSD(uiStr(UI_STR_UPDATE_BUSY), 120);
-      } else {
-        showOSD(uiStr(UI_STR_UPDATING_DEVICES), 120);
-      }
+  if (s_settings.enabledDevices != getEnabledDevices()) {
+    if (requestRescan(d, s_settings.enabledDevices, WorkerJob_Rescan, 0) != 0) {
+      showOSD(uiStr(UI_STR_UPDATE_BUSY), 120);
+      return ViewResult_Continue;
     }
+    showOSD(uiStr(UI_STR_UPDATING_DEVICES), 120);
   }
   s_menuSelection = 0;
-  v->draw = menuDraw;
-  v->onInput = menuOnInput;
+  s_page = MenuPage_Main;
   return ViewResult_Continue;
 }
 
@@ -325,21 +307,11 @@ static PopupListDesc makeDeviceSelectorDesc(View *v) {
       .items = s_deviceItems,
       .count = deviceCount,
       .selection = &s_menuSelection,
-      .userdata = v ? v->userdata : NULL,
+      .userdata = v->userdata,
       .isOn = deviceSelectorIsOn,
       .onBack = deviceSelectorOnBack,
   };
   return desc;
-}
-
-static void deviceSelectorPopupDraw(View *v, int zOrder) {
-  PopupListDesc desc = makeDeviceSelectorDesc(v);
-  popupListDraw(&desc, zOrder);
-}
-
-static ViewResult deviceSelectorPopupOnInput(View *v, int padInput) {
-  PopupListDesc desc = makeDeviceSelectorDesc(v);
-  return popupListOnInput(&desc, v, padInput);
 }
 
 //
@@ -348,43 +320,41 @@ static ViewResult deviceSelectorPopupOnInput(View *v, int padInput) {
 
 static ViewResult optionsBackToMain(View *v, void *userdata) {
   s_menuSelection = MAIN_MENU_NHDDL_OPTIONS;
-  v->draw = menuDraw;
-  v->onInput = menuOnInput;
+  s_page = MenuPage_Main;
   return ViewResult_Continue;
 }
 
 static ViewResult choiceBackToOptions(View *v, void *userdata) {
   int restoreSel = (int)(intptr_t)userdata;
   s_menuSelection = restoreSel;
-  v->draw = optionsPopupDraw;
-  v->onInput = optionsPopupOnInput;
+  s_page = MenuPage_Options;
   return ViewResult_Continue;
 }
 
 static void optionsGetValue(int index, char *buf, size_t bufSize, void *userdata) {
   switch (index) {
   case 0:
-    snprintf(buf, bufSize, "%s, %s", videoModeToLabel(s_pendingVMode), s_pendingWidescreen ? "16:9" : "4:3");
+    snprintf(buf, bufSize, "%s, %s", videoModeToLabel(s_settings.vmode), s_settings.widescreen ? "16:9" : "4:3");
     break;
   case 1:
-    if (s_pendingProbeDelay > 0)
-      snprintf(buf, bufSize, "%d s", s_pendingProbeDelay);
+    if (s_settings.probeDelay > 0)
+      snprintf(buf, bufSize, "%d s", s_settings.probeDelay);
     else
-      snprintf(buf, bufSize, "%s", uiStr(UI_STR_OFF));
+      snprintf(buf, bufSize, "%s", uiStr(UI_STR_PROBE_DELAY_DEFAULT));
     break;
   case 2:
-    if (s_pendingAutolaunch > 0)
-      snprintf(buf, bufSize, "%d s", s_pendingAutolaunch);
+    if (s_settings.autolaunch > 0)
+      snprintf(buf, bufSize, "%d s", s_settings.autolaunch);
     else
       snprintf(buf, bufSize, "%s", uiStr(UI_STR_OFF));
     break;
   case 3:
-    uiTrimPathMiddle(s_pendingNeutrinoPath, buf, bufSize, uiStr(UI_STR_NOT_SET));
+    uiTrimPathMiddle(s_settings.neutrinoPath, buf, bufSize, uiStr(UI_STR_NOT_SET));
     break;
   case 4: {
     int idx = 0;
     for (int i = 0; i < uiLanguageCount(); i++) {
-      if (!strcmp(uiLanguageCode(i), s_pendingLang)) {
+      if (!strcmp(uiLanguageCode(i), s_settings.lang)) {
         idx = i;
         break;
       }
@@ -393,7 +363,7 @@ static void optionsGetValue(int index, char *buf, size_t bufSize, void *userdata
     break;
   }
   case 5:
-    snprintf(buf, bufSize, "%s", s_pendingFolderView ? uiStr(UI_STR_YES) : uiStr(UI_STR_NO));
+    snprintf(buf, bufSize, "%s", s_settings.folderView ? uiStr(UI_STR_YES) : uiStr(UI_STR_NO));
     break;
   default:
     buf[0] = '\0';
@@ -404,36 +374,32 @@ static void optionsGetValue(int index, char *buf, size_t bufSize, void *userdata
 static void optionsActivate(int index, View *v, void *userdata) {
   if (index == 0) {
     s_menuSelection = 0;
-    v->draw = videoModePopupDraw;
-    v->onInput = videoModePopupOnInput;
+    s_page = MenuPage_VideoMode;
   } else if (index == 1) {
-    s_menuSelection = findChoiceIndex(s_probeDelayChoices, PROBE_DELAY_COUNT, s_pendingProbeDelay);
-    v->draw = probeDelayPopupDraw;
-    v->onInput = probeDelayPopupOnInput;
+    s_menuSelection = findChoiceIndex(s_probeDelayChoices, PROBE_DELAY_COUNT, s_settings.probeDelay);
+    s_page = MenuPage_ProbeDelay;
   } else if (index == 2) {
-    s_menuSelection = findChoiceIndex(s_autolaunchChoices, AUTOLAUNCH_COUNT, s_pendingAutolaunch);
-    v->draw = autolaunchPopupDraw;
-    v->onInput = autolaunchPopupOnInput;
+    s_menuSelection = findChoiceIndex(s_autolaunchChoices, AUTOLAUNCH_COUNT, s_settings.autolaunch);
+    s_page = MenuPage_Autolaunch;
   } else if (index == 3) {
-    fileSelectorConfigure(s_pendingNeutrinoPath, onNeutrinoPathSelected, NULL, NULL);
+    fileSelectorConfigure(s_settings.neutrinoPath, onNeutrinoPathSelected, NULL, NULL);
     fileSelectorEnableNeutrinoHeadings();
     viewStackPush(viewStack, fileSelectorGetView());
   } else if (index == 4) {
     s_menuSelection = 0;
     for (int i = 0; i < uiLanguageCount(); i++) {
-      if (!strcmp(uiLanguageCode(i), s_pendingLang)) {
+      if (!strcmp(uiLanguageCode(i), s_settings.lang)) {
         s_menuSelection = i;
         break;
       }
     }
-    v->draw = languagePopupDraw;
-    v->onInput = languagePopupOnInput;
+    s_page = MenuPage_Language;
   }
 }
 
 static void optionsAdjust(int index, int dir, void *userdata) {
   if (index == 5)
-    s_pendingFolderView = !s_pendingFolderView;
+    s_settings.folderView = !s_settings.folderView;
 }
 
 static PopupListItem s_optionsItems[6];
@@ -458,33 +424,23 @@ static PopupListDesc makeOptionsDesc(void) {
   return desc;
 }
 
-static void optionsPopupDraw(View *v, int zOrder) {
-  PopupListDesc desc = makeOptionsDesc();
-  popupListDraw(&desc, zOrder);
-}
-
-static ViewResult optionsPopupOnInput(View *v, int padInput) {
-  PopupListDesc desc = makeOptionsDesc();
-  return popupListOnInput(&desc, v, padInput);
-}
-
 static const VModeType s_vmodeChoices[] = {VMode_NONE, VMode_480i, VMode_576i, VMode_480p, VMode_576p, VMode_720p};
 #define VMODE_RES_COUNT 6
 #define VMODE_CHOICE_COUNT 7
 
 static int videoModeIsOn(int index, void *userdata) {
   if (index < VMODE_RES_COUNT)
-    return s_pendingVMode == s_vmodeChoices[index];
-  return s_pendingWidescreen;
+    return s_settings.vmode == s_vmodeChoices[index];
+  return s_settings.widescreen;
 }
 
 static void videoModeActivate(int index, View *v, void *userdata) {
   if (index < VMODE_RES_COUNT) {
-    s_pendingVMode = s_vmodeChoices[index];
-    if (s_pendingVMode == VMode_720p)
-      s_pendingWidescreen = 1;
-  } else if (s_pendingVMode != VMode_720p) {
-    s_pendingWidescreen = !s_pendingWidescreen;
+    s_settings.vmode = s_vmodeChoices[index];
+    if (s_settings.vmode == VMode_720p)
+      s_settings.widescreen = 1;
+  } else if (s_settings.vmode != VMode_720p) {
+    s_settings.widescreen = !s_settings.widescreen;
   }
 }
 
@@ -511,24 +467,14 @@ static PopupListDesc makeVideoModeDesc(void) {
   return desc;
 }
 
-static void videoModePopupDraw(View *v, int zOrder) {
-  PopupListDesc desc = makeVideoModeDesc();
-  popupListDraw(&desc, zOrder);
-}
-
-static ViewResult videoModePopupOnInput(View *v, int padInput) {
-  PopupListDesc desc = makeVideoModeDesc();
-  return popupListOnInput(&desc, v, padInput);
-}
-
 static void probeDelayActivate(int index, View *v, void *userdata) {
   if (index >= 0 && index < PROBE_DELAY_COUNT)
-    s_pendingProbeDelay = s_probeDelayChoices[index];
+    s_settings.probeDelay = s_probeDelayChoices[index];
 }
 
 static void autolaunchActivate(int index, View *v, void *userdata) {
   if (index >= 0 && index < AUTOLAUNCH_COUNT)
-    s_pendingAutolaunch = s_autolaunchChoices[index];
+    s_settings.autolaunch = s_autolaunchChoices[index];
 }
 
 static PopupListItem s_probeDelayItems[PROBE_DELAY_COUNT];
@@ -537,7 +483,7 @@ static PopupListItem s_autolaunchItems[AUTOLAUNCH_COUNT];
 static const char *probeDelayLabel(int i) {
   switch (i) {
   case 0:
-    return uiStr(UI_STR_OFF);
+    return uiStr(UI_STR_PROBE_DELAY_DEFAULT);
   case 1:
     return uiStr(UI_STR_SEC_3);
   case 2:
@@ -608,40 +554,20 @@ static PopupListDesc makeAutolaunchDesc(void) {
   return desc;
 }
 
-static void probeDelayPopupDraw(View *v, int zOrder) {
-  PopupListDesc desc = makeProbeDelayDesc();
-  popupListDraw(&desc, zOrder);
-}
-
-static ViewResult probeDelayPopupOnInput(View *v, int padInput) {
-  PopupListDesc desc = makeProbeDelayDesc();
-  return popupListOnInput(&desc, v, padInput);
-}
-
-static void autolaunchPopupDraw(View *v, int zOrder) {
-  PopupListDesc desc = makeAutolaunchDesc();
-  popupListDraw(&desc, zOrder);
-}
-
-static ViewResult autolaunchPopupOnInput(View *v, int padInput) {
-  PopupListDesc desc = makeAutolaunchDesc();
-  return popupListOnInput(&desc, v, padInput);
-}
-
 #define LANG_ITEM_MAX 16
 static PopupListItem s_languageItems[LANG_ITEM_MAX];
 
 static int languageIsOn(int index, void *userdata) {
   if (index < 0 || index >= uiLanguageCount())
     return 0;
-  return !strcmp(uiLanguageCode(index), s_pendingLang);
+  return !strcmp(uiLanguageCode(index), s_settings.lang);
 }
 
 static void languageActivate(int index, View *v, void *userdata) {
   if (index < 0 || index >= uiLanguageCount())
     return;
-  snprintf(s_pendingLang, sizeof(s_pendingLang), "%s", uiLanguageCode(index));
-  setUiLanguageByCode(s_pendingLang);
+  snprintf(s_settings.lang, sizeof(s_settings.lang), "%s", uiLanguageCode(index));
+  setUiLanguageByCode(s_settings.lang);
 }
 
 static PopupListDesc makeLanguageDesc(void) {
@@ -667,12 +593,39 @@ static PopupListDesc makeLanguageDesc(void) {
   return desc;
 }
 
-static void languagePopupDraw(View *v, int zOrder) {
-  PopupListDesc desc = makeLanguageDesc();
+static PopupListDesc menuPopupDesc(View *v) {
+  switch (s_page) {
+  case MenuPage_Devices:
+    return makeDeviceSelectorDesc(v);
+  case MenuPage_Options:
+    return makeOptionsDesc();
+  case MenuPage_VideoMode:
+    return makeVideoModeDesc();
+  case MenuPage_ProbeDelay:
+    return makeProbeDelayDesc();
+  case MenuPage_Autolaunch:
+    return makeAutolaunchDesc();
+  case MenuPage_Language:
+    return makeLanguageDesc();
+  default:
+    return (PopupListDesc){0};
+  }
+}
+
+static void menuDraw(View *v, int zOrder) {
+  if (s_page == MenuPage_Main) {
+    mainMenuDraw(zOrder);
+    return;
+  }
+  PopupListDesc desc = menuPopupDesc(v);
   popupListDraw(&desc, zOrder);
 }
 
-static ViewResult languagePopupOnInput(View *v, int padInput) {
-  PopupListDesc desc = makeLanguageDesc();
+static ViewResult menuOnInput(View *v, int padInput) {
+  if (uiGetContext()->exitRequested)
+    return ViewResult_Pop;
+  if (s_page == MenuPage_Main)
+    return mainMenuOnInput(v, padInput);
+  PopupListDesc desc = menuPopupDesc(v);
   return popupListOnInput(&desc, v, padInput);
 }

@@ -59,6 +59,8 @@ typedef struct {
 
 static FontSlot font[2];
 
+static int fontSlotIsValid(int id) { return id >= 0 && id < (int)(sizeof(font) / sizeof(font[0])) && font[id].valid; }
+
 #define GLYPH_PAGE_OK(slot, page) ((page) <= (slot)->cacheMaxPage && (slot)->glyphCache[page])
 
 static int minInt(int a, int b) { return a < b ? a : b; }
@@ -390,7 +392,7 @@ void fontUpdateAspectRatio(void) {
 // Renders string at (x,y). Integer native coords via scaleScaleX/Y; id must be FONT_DEFAULT or FONT_PROMPT. z: depth (larger = in front on PS2).
 static int fontRenderStringClip(int id, int x, int y, int scrollX, short aligned, size_t width, size_t height, int z,
                                 const char *string, uint64_t colour) {
-  if (id < 0 || id > sizeof(font) / sizeof(FontSlot) || !font[id].valid)
+  if (!fontSlotIsValid(id))
     return 0;
   FontSlot *slot = &font[id];
 
@@ -471,7 +473,7 @@ int fontRenderStringScrolled(int id, int x, int y, int scrollX, size_t width, in
 // Returns total advance width in native pixels (rasterization already has PAR). id must be FONT_DEFAULT or FONT_PROMPT.
 int fontCalcDimensions(int id, const char *str) {
   int w = 0;
-  if (id < 0 || id > sizeof(font) / sizeof(FontSlot) || !font[id].valid)
+  if (!fontSlotIsValid(id))
     return 0;
   FontSlot *slot = &font[id];
   int useKerning = FT_HAS_KERNING(slot->face);
@@ -498,7 +500,7 @@ int fontCalcDimensions(int id, const char *str) {
 
 // Line height in virtual Y units (matches offset used in fontRenderString). id must be FONT_DEFAULT or FONT_PROMPT.
 int fontGetLineHeight(int id) {
-  if (id < 0 || id > sizeof(font) / sizeof(FontSlot) || !font[id].valid)
+  if (!fontSlotIsValid(id))
     return 0;
   return font[id].fontSizePt + 2;
 }
@@ -506,7 +508,7 @@ int fontGetLineHeight(int id) {
 // Advance width of first line only (stops at '\n'), in native pixels.
 int fontCalcDimensionsFirstLine(int id, const char *str) {
   int w = 0;
-  if (id < 0 || id > sizeof(font) / sizeof(FontSlot) || !font[id].valid)
+  if (!fontSlotIsValid(id))
     return 0;
   FontSlot *slot = &font[id];
   int useKerning = FT_HAS_KERNING(slot->face);
@@ -535,7 +537,7 @@ int fontCalcDimensionsFirstLine(int id, const char *str) {
 
 // Render string in rect [x1,y1]-[x2,y2] in virtual coords (640×480). Alignment bitmask. Clips to rect.
 int fontRenderInRect(int id, int x1, int y1, int x2, int y2, unsigned alignment, int z, const char *string, uint64_t colour) {
-  if (id < 0 || id > sizeof(font) / sizeof(FontSlot) || !font[id].valid)
+  if (!fontSlotIsValid(id))
     return 0;
   int lineH = fontGetLineHeight(id);
   int firstLineW_nat = fontCalcDimensionsFirstLine(id, string);

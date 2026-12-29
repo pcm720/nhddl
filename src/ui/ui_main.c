@@ -287,10 +287,12 @@ void uiMain(void) {
   if (uiInit() != 0)
     return;
 
-  static int splashDone = 0;
+  int splashDone = 0;
   DPRINTF("ui: entering main loop\n");
   while (1) {
     uiPollWorker();
+    if (splashDone)
+      mainSceneUpdate();
 
     int exitLoop = viewStackRunFrame(viewStack);
     if (exitLoop && viewStackCount(viewStack) == 0) {

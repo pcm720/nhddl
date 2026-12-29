@@ -18,7 +18,7 @@ typedef struct {
   const char *label;
   PopupValueFn getValue;      // ValueRows, can be NULL
   PopupActivateFn onActivate; // Cross/Circle (select)
-  PopupAdjustFn onAdjust;     // Left/Right (optional)
+  PopupAdjustFn onAdjust;     // Left/Right, or Cross/Circle if onActivate is NULL
 } PopupListItem;
 
 typedef struct {

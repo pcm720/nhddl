@@ -171,8 +171,8 @@ ViewResult popupListOnInput(const PopupListDesc *desc, View *v, int padInput) {
     it->onActivate(idx, v, desc->userdata);
     return ViewResult_Continue;
   }
-  if ((padInput & (PAD_LEFT | PAD_RIGHT)) && it->onAdjust) {
-    int dir = (padInput & PAD_RIGHT) ? 1 : -1;
+  if ((padInput & (PAD_LEFT | PAD_RIGHT | PAD_SELECT_ACTION)) && it->onAdjust) {
+    int dir = (padInput & (PAD_RIGHT | PAD_SELECT_ACTION)) ? 1 : -1;
     it->onAdjust(idx, dir, desc->userdata);
     return ViewResult_Continue;
   }

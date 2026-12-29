@@ -3,7 +3,6 @@
 #define _UI_UI_CONTEXT_H_
 
 #include "backends/target.h"
-#include "devices/devices.h"
 #include <stdint.h>
 
 #define UI_OSD_MESSAGE_SIZE 96
@@ -12,7 +11,6 @@ struct MainSceneData;
 
 typedef struct UiContext {
   Target *selectedTitle;
-  DeviceType enabledDevices; // Working copy while editing in menu
   char osdMessage[UI_OSD_MESSAGE_SIZE];
   int osdFramesLeft;
   int exitRequested;

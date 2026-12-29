@@ -54,6 +54,7 @@ static const char *const ui_str_en[UI_STR_COUNT] = {
 
     "Video mode",
     "Probe delay",
+    "Default (10 s)",
     "Autolaunch",
     "Neutrino path",
     "Widescreen",

@@ -22,7 +22,6 @@ typedef struct MainSceneData {
   int favoritesOnTop;
   int sortAscending;
   int listDirty;
-  Target *rebuildSelectionTarget; // Restore selection to this target after rebuild
   int autoLaunchCountdown;        // In Hz, depends on refresh rate
   int coverDebounceFramesLeft;    // When >0 decrement each frame; at 0 enqueue LoadCover
   GSTEXTURE *coverTexture;
@@ -33,6 +32,7 @@ struct View *mainSceneGetView(void);
 MainSceneData *mainSceneGetData(void);
 
 void mainSceneInit(void);
+void mainSceneUpdate(void);
 void mainSceneCleanup(void);
 
 // Clear view list and cover selection before worker mutates backend title lists.

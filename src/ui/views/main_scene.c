@@ -50,7 +50,6 @@
 
 static View s_view;
 static MainSceneData s_data;
-static int s_autolaunchCanceled;
 static int s_maxVisible = 0;
 static int s_lineHeight = 0;
 
@@ -70,13 +69,11 @@ void mainSceneBeginBackendResync(MainSceneData *d) {
   d->scrollOffset = 0;
   d->coverTarget = NULL;
   d->coverDebounceFramesLeft = 0;
-  d->rebuildSelectionTarget = NULL;
   d->listDirty = 0;
   ctx->selectedTitle = NULL;
   ctx->listUpdating = 1;
   ctx->marqueeOffset = 0;
   ctx->marqueeHoldFrames = 0;
-  s_autolaunchCanceled = 1;
   d->autoLaunchCountdown = 0;
 }
 
@@ -90,11 +87,8 @@ void mainSceneInit(void) {
   s_data.sortAscending = 1;
   s_data.coverTexture = NULL;
   s_data.coverTarget = NULL;
-  s_data.rebuildSelectionTarget = NULL;
   s_data.coverDebounceFramesLeft = 0;
   s_data.autoLaunchCountdown = getAutolaunchTimeout() * scaleGetRefreshRateHz();
-  if (!s_data.autoLaunchCountdown)
-    s_autolaunchCanceled = 1;
   s_data.selectedIndex = -1;
   s_data.listDirty = 0;
 
@@ -168,19 +162,30 @@ static void mainSceneNormalizeDeviceFilter(MainSceneData *d) {
     d->filterDeviceMask = 0;
 }
 
-void mainSceneRebuildFromBackends(MainSceneData *d) {
+static void mainSceneRebuildList(MainSceneData *d, int resetFolder) {
+  Target *prev = resetFolder ? NULL : uiGetContext()->selectedTitle;
   mainSceneNormalizeDeviceFilter(d);
   titleListViewClear(&d->listView);
-  if (titleListViewBuildFromBackendsFiltered(&d->listView, d->filterDeviceMask, d->favoritesOnly) != 0)
-    return;
-  titleListViewSort(&d->listView, d->sortAscending, d->favoritesOnTop);
-  if (d->folderMode)
-    folderViewResetRoot(&d->folderView);
+  if (titleListViewBuildFromBackendsFiltered(&d->listView, d->filterDeviceMask, d->favoritesOnly) == 0)
+    titleListViewSort(&d->listView, d->sortAscending, d->favoritesOnTop);
+
   d->selectedIndex = 0;
+  if (d->folderMode) {
+    if (resetFolder)
+      folderViewResetRoot(&d->folderView);
+    else
+      folderViewRebuild(&d->folderView);
+  } else if (prev) {
+    int idx = titleListViewGetIdx(&d->listView, prev);
+    if (idx >= 0)
+      d->selectedIndex = idx;
+  }
   d->scrollOffset = 0;
   d->listDirty = 0;
   syncSelectedTitle(d);
 }
+
+void mainSceneRebuildFromBackends(MainSceneData *d) { mainSceneRebuildList(d, 1); }
 
 static int mainSceneRowCount(const MainSceneData *d) {
   if (d->folderMode)
@@ -212,7 +217,6 @@ static void mainSceneTryFirstSetup(MainSceneData *d) {
   mainSceneRebuildFromBackends(d);
   if (d->folderMode) {
     // Stay at root, skip autolaunch.
-    s_autolaunchCanceled = 1;
     d->autoLaunchCountdown = 0;
     syncSelectedTitle(d);
   } else {
@@ -220,7 +224,6 @@ static void mainSceneTryFirstSetup(MainSceneData *d) {
     if (last) {
       d->selectedIndex = titleListViewGetIdx(&d->listView, last);
       if (d->selectedIndex < 0) {
-        s_autolaunchCanceled = 1;
         d->autoLaunchCountdown = 0;
         d->selectedIndex = 0;
       }
@@ -241,9 +244,11 @@ static void mainSceneTryFirstSetup(MainSceneData *d) {
   }
 }
 
-static void mainSceneOnEnter(View *v) { mainSceneTryFirstSetup((MainSceneData *)v->userdata); }
-
-static void mainSceneOnLeave(View *v) {}
+void mainSceneUpdate(void) {
+  mainSceneTryFirstSetup(&s_data);
+  if (s_data.listDirty && !uiGetContext()->listUpdating)
+    mainSceneRebuildList(&s_data, 0);
+}
 
 static void updateMarquee(UiContext *ctx, const char *name, int listWidthNative) {
   int textW = fontCalcDimensionsFirstLine(FONT_DEFAULT, name);
@@ -271,28 +276,6 @@ static void updateMarquee(UiContext *ctx, const char *name, int listWidthNative)
 static void mainSceneDraw(View *v, int zOrder) {
   MainSceneData *d = (MainSceneData *)v->userdata;
   UiContext *ctx = uiGetContext();
-
-  // Splash may have been skipped before InitList finished
-  mainSceneTryFirstSetup(d);
-
-  if (d->listDirty && !ctx->listUpdating) {
-    Target *prev = ctx->selectedTitle;
-    titleListViewClear(&d->listView);
-    if (titleListViewBuildFromBackendsFiltered(&d->listView, d->filterDeviceMask, d->favoritesOnly) == 0) {
-      titleListViewSort(&d->listView, d->sortAscending, d->favoritesOnTop);
-      if (d->folderMode) {
-        folderViewRebuild(&d->folderView);
-        d->selectedIndex = 0;
-      } else {
-        d->selectedIndex = titleListViewGetIdx(&d->listView, prev);
-        if (d->selectedIndex < 0)
-          d->selectedIndex = 0;
-      }
-    }
-    d->scrollOffset = 0;
-    d->listDirty = 0;
-    syncSelectedTitle(d);
-  }
 
   if (d->folderMode) {
     if (d->folderView.atDeviceList)
@@ -424,7 +407,8 @@ static void mainSceneDraw(View *v, int zOrder) {
   }
 
   if (d->autoLaunchCountdown > 0) {
-    int sec = (d->autoLaunchCountdown + 59) / scaleGetRefreshRateHz();
+    int hz = scaleGetRefreshRateHz();
+    int sec = (d->autoLaunchCountdown + hz - 1) / hz;
     snprintf(d->lineBuf, sizeof(d->lineBuf), uiStr(UI_STR_LAUNCHING_IN_FMT), sec);
     showOSD(d->lineBuf, 1);
   }
@@ -434,15 +418,12 @@ static ViewResult mainSceneOnInput(View *v, int padInput) {
   MainSceneData *d = (MainSceneData *)v->userdata;
   UiContext *ctx = uiGetContext();
 
-  if (!s_autolaunchCanceled && !ctx->listUpdating) {
-    if (!d->autoLaunchCountdown) {
+  if (d->autoLaunchCountdown > 0 && !ctx->listUpdating) {
+    if (padInput)
+      d->autoLaunchCountdown = 0;
+    else if (--d->autoLaunchCountdown == 0) {
       uiLaunchTarget();
       return ViewResult_Continue;
-    }
-    d->autoLaunchCountdown--;
-    if (padInput) {
-      s_autolaunchCanceled = 1;
-      d->autoLaunchCountdown = 0;
     }
   }
 
@@ -501,7 +482,7 @@ static ViewResult mainSceneOnInput(View *v, int padInput) {
         d->selectedIndex -= s_maxVisible;
 
       if (d->selectedIndex < 0)
-        d->selectedIndex = count - 1;
+        d->selectedIndex = (padInput & PAD_UP) ? count - 1 : 0;
       d->coverDebounceFramesLeft = COVER_DEBOUNCE_FRAMES;
       syncSelectedTitle(d);
       return ViewResult_Continue;
@@ -513,7 +494,7 @@ static ViewResult mainSceneOnInput(View *v, int padInput) {
         d->selectedIndex += s_maxVisible;
 
       if (d->selectedIndex >= count)
-        d->selectedIndex = 0;
+        d->selectedIndex = (padInput & PAD_DOWN) ? 0 : count - 1;
       d->coverDebounceFramesLeft = COVER_DEBOUNCE_FRAMES;
       syncSelectedTitle(d);
       return ViewResult_Continue;
@@ -544,8 +525,6 @@ struct View *mainSceneGetView(void) {
   s_view = (View){
       .type = ViewType_Scene,
       .userdata = &s_data,
-      .onEnter = mainSceneOnEnter,
-      .onLeave = mainSceneOnLeave,
       .draw = mainSceneDraw,
       .onInput = mainSceneOnInput,
   };
@@ -568,7 +547,6 @@ void uiLaunchTarget(void) {
     loadTitleNeutrinoArguments(titleArgs, t);
     ArgumentList *merged = mergeNeutrinoArguments(globalArgs, titleArgs);
     if (merged) {
-      updateLastLaunchedTitle(t);
       int res = launchTarget(t, merged);
       freeArgumentList(merged);
       if (res == 0) {

@@ -6,6 +6,7 @@
 #include <stdlib.h>
 
 #define MAX_VIEW_DEPTH 8
+#define OVERLAY_Z (MAX_VIEW_DEPTH + 3) // Scene prompts reach view depth + 2.
 
 struct ViewStack {
   GSGLOBAL *gs;
@@ -99,8 +100,7 @@ int viewStackRunFrame(struct ViewStack *stack) {
 
   // Overlay on top of everything; no input.
   if (stack->overlay && stack->overlay->draw) {
-    int overlayZ = stack->count + 1;
-    stack->overlay->draw(stack->overlay, overlayZ);
+    stack->overlay->draw(stack->overlay, OVERLAY_Z);
     stack->overlayFramesLeft--;
     if (stack->overlayFramesLeft <= 0) {
       stack->overlay = NULL;
