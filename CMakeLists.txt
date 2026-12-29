@@ -67,6 +67,7 @@ set(SOURCES
     src/config/netconfig.c
     src/config/nhddl.c
     src/config/neutrino_args.c
+    src/config/theme.c
 
 
     # Devices
