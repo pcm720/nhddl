@@ -102,6 +102,7 @@ void mainSceneInit(void) {
 
 void mainSceneCleanup(void) {
   if (s_data.coverTexture) {
+    gsKit_TexManager_free(gsGlobal, s_data.coverTexture);
     if (s_data.coverTexture->Mem)
       free(s_data.coverTexture->Mem);
     if (s_data.coverTexture->Clut)
@@ -146,7 +147,6 @@ static void requestLoadCover(MainSceneData *d, Target *t) {
 
   d->coverTarget = t;
   snprintf(d->lineBuf, sizeof(d->lineBuf), "%s%s/%s_COV.png", dev->mountpoint, ART_PATH, t->id);
-  // Reject any image larger than COVER_W x COVER_H as oversized downloads can corrupt GS memory
   if (workerRequestLoadCover(d->lineBuf, d->coverTexture, COVER_W, COVER_H) != 0)
     d->coverTarget = NULL;
 }

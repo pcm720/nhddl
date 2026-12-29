@@ -9,6 +9,7 @@
 #include <kernel.h>
 #include <stddef.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #define MAX_DEVICE_TYPES 16
@@ -25,8 +26,8 @@ static volatile WorkerState s_state = WorkerState_Idle;
 static volatile WorkerJobType s_jobType = WorkerJob_None;
 
 static char s_coverPath[256];
-static uint32_t s_coverMaxWidth = 0;
-static uint32_t s_coverMaxHeight = 0;
+static uint32_t s_coverWidth = 0;
+static uint32_t s_coverHeight = 0;
 static GSTEXTURE *s_coverTexture = NULL;
 
 static WorkerResult s_result;
@@ -84,9 +85,15 @@ static void runLoadCover(void) {
     return;
   }
 
-  if (loadPNGFromFile(NULL, s_coverTexture, s_coverPath, s_coverMaxWidth, s_coverMaxHeight)) {
+  if (loadPNGFromFile(s_coverTexture, s_coverPath, s_coverWidth, s_coverHeight)) {
+    free(s_coverTexture->Mem);
+    free(s_coverTexture->Clut);
+    s_coverTexture->Mem = NULL;
+    s_coverTexture->Clut = NULL;
     s_coverTexture->Width = 0;
     s_coverTexture->Height = 0;
+  } else {
+    DPRINTF("ui/worker: loaded %s (%ux%u, PSM 0x%x)\n", s_coverPath, s_coverTexture->Width, s_coverTexture->Height, s_coverTexture->PSM);
   }
 }
 
@@ -235,7 +242,7 @@ void workerStop(void) {
   s_state = WorkerState_Idle;
 }
 
-int workerRequestLoadCover(const char *path, GSTEXTURE *texture, uint32_t max_width, uint32_t max_height) {
+int workerRequestLoadCover(const char *path, GSTEXTURE *texture, uint32_t width, uint32_t height) {
   if (!path || !texture)
     return -1;
   if (s_state != WorkerState_Idle) {
@@ -244,8 +251,8 @@ int workerRequestLoadCover(const char *path, GSTEXTURE *texture, uint32_t max_wi
   }
   strncpy(s_coverPath, path, sizeof(s_coverPath) - 1);
   s_coverPath[sizeof(s_coverPath) - 1] = '\0';
-  s_coverMaxWidth = max_width;
-  s_coverMaxHeight = max_height;
+  s_coverWidth = width;
+  s_coverHeight = height;
   s_coverTexture = texture;
   clearResult();
   s_jobType = WorkerJob_LoadCover;

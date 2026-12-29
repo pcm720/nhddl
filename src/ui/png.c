@@ -6,12 +6,50 @@
 #include <png.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 
-// Loads PNG into GSTEXTURE and uploads to GS VRAM.
-// Supports 8-bit palettized and 32-bit RGBA.
-// max_width/max_height reject oversized images before memory allocation (0 && 0 = no limit).
-int loadPNG(GSGLOBAL *gs, GSTEXTURE *texture, FILE *file, uint32_t max_width, uint32_t max_height) {
-  // gs may be NULL (decode-only path for the worker thread).
+static int readIndexedPNG(png_structp png, png_infop info, GSTEXTURE *texture) {
+  png_colorp palette;
+  int colors;
+  if (!png_get_PLTE(png, info, &palette, &colors))
+    return -1;
+  png_bytep alpha = NULL;
+  int alphaCount = 0;
+  png_get_tRNS(png, info, &alpha, &alphaCount, NULL);
+
+  texture->PSM = GS_PSM_T8;
+  texture->ClutPSM = GS_PSM_CT32;
+  texture->ClutStorageMode = GS_CLUT_STORAGE_CSM1;
+  unsigned int clutSize = gsKit_texture_size(16, 16, GS_PSM_CT32);
+  texture->Clut = memalign(128, clutSize);
+  if (!texture->Clut)
+    return -1;
+  memset(texture->Clut, 0, clutSize);
+  for (int i = 0; i < colors; i++) {
+    // GS swaps index bits 3 and 4 when reading a CSM1 256-color palette.
+    unsigned int slot = (i & ~0x18u) | ((i & 8) << 1) | ((i & 16) >> 1);
+    unsigned int opacity = i < alphaCount ? alpha[i] * 128 / 255 : 0x80;
+    texture->Clut[slot] = GS_SETREG_RGBA(palette[i].red, palette[i].green, palette[i].blue, opacity);
+  }
+
+  png_set_interlace_handling(png);
+  png_read_update_info(png, info);
+  size_t size = gsKit_texture_size(texture->Width, texture->Height, texture->PSM);
+  texture->Mem = memalign(128, size);
+  if (!texture->Mem)
+    return -1;
+  memset(texture->Mem, 0, size);
+
+  size_t stride = png_get_rowbytes(png, info);
+  png_bytep rows[texture->Height];
+  for (unsigned int y = 0; y < texture->Height; y++)
+    rows[y] = (png_bytep)texture->Mem + y * stride;
+  png_read_image(png, rows);
+  return 0;
+}
+
+// Loads PNG pixels into EE memory.
+static int loadPNG(GSTEXTURE *texture, FILE *file, uint32_t expected_width, uint32_t expected_height, int indexedOnly) {
   if (!file || !texture)
     return -1;
 
@@ -37,13 +75,17 @@ int loadPNG(GSGLOBAL *gs, GSTEXTURE *texture, FILE *file, uint32_t max_width, ui
   int bit_depth, color_type, interlace_type;
   png_get_IHDR(png_ptr, info_ptr, &width, &height, &bit_depth, &color_type, &interlace_type, NULL, NULL);
 
-  if (max_width != 0 && max_height != 0) {
-    if (width == 0 || height == 0 || width > max_width || height > max_height) {
-      DPRINTF("ui/png: resolution %ux%u exceeds limit %ux%u\n", (unsigned int)width, (unsigned int)height, (unsigned int)max_width,
-              (unsigned int)max_height);
-      png_destroy_read_struct(&png_ptr, &info_ptr, NULL);
-      return -1;
-    }
+  if (indexedOnly && (color_type != PNG_COLOR_TYPE_PALETTE || bit_depth != 8)) {
+    DPRINTF("ui/png: expected an 8-bit indexed PNG\n");
+    png_destroy_read_struct(&png_ptr, &info_ptr, NULL);
+    return -1;
+  }
+
+  if (indexedOnly && (width != expected_width || height != expected_height)) {
+    DPRINTF("ui/png: expected %ux%u, got %ux%u\n", (unsigned int)expected_width, (unsigned int)expected_height,
+            (unsigned int)width, (unsigned int)height);
+    png_destroy_read_struct(&png_ptr, &info_ptr, NULL);
+    return -1;
   }
 
   texture->Width = width;
@@ -51,6 +93,13 @@ int loadPNG(GSGLOBAL *gs, GSTEXTURE *texture, FILE *file, uint32_t max_width, ui
   texture->VramClut = 0;
   texture->Clut = NULL;
   texture->PSM = GS_PSM_CT32;
+  if (indexedOnly) {
+    int result = readIndexedPNG(png_ptr, info_ptr, texture);
+    if (result == 0)
+      png_read_end(png_ptr, NULL);
+    png_destroy_read_struct(&png_ptr, &info_ptr, NULL);
+    return result;
+  }
   struct pixel {
     uint8_t r, g, b, a;
   };
@@ -59,13 +108,15 @@ int loadPNG(GSGLOBAL *gs, GSTEXTURE *texture, FILE *file, uint32_t max_width, ui
   int row_bytes = 0;
 
   switch (color_type) {
+  case PNG_COLOR_TYPE_RGB:
   case PNG_COLOR_TYPE_RGB_ALPHA:
     // 32-bit RGBA path
     if (bit_depth == 16)
       png_set_strip_16(png_ptr);
     if (png_get_valid(png_ptr, info_ptr, PNG_INFO_tRNS))
       png_set_tRNS_to_alpha(png_ptr);
-    png_set_filler(png_ptr, 0xff, PNG_FILLER_AFTER);
+    else if (color_type == PNG_COLOR_TYPE_RGB)
+      png_set_filler(png_ptr, 0xff, PNG_FILLER_AFTER);
     png_read_update_info(png_ptr, info_ptr);
 
     texture->Mem = memalign(128, gsKit_texture_size(width, height, texture->PSM));
@@ -150,7 +201,7 @@ int loadPNG(GSGLOBAL *gs, GSTEXTURE *texture, FILE *file, uint32_t max_width, ui
         if (idx < num_trans)
           pixels->a = (uint8_t)((int)trans[idx] * 128 / 255);
         else
-          pixels->a = 0;
+          pixels->a = 0x80;
         pixels++;
       }
     }
@@ -160,7 +211,7 @@ int loadPNG(GSGLOBAL *gs, GSTEXTURE *texture, FILE *file, uint32_t max_width, ui
     free(row_pointers);
     break;
   default:
-    DPRINTF("ui/png: only 8-bit palettized or 32-bit RGBA PNG are supported\n");
+    DPRINTF("ui/png: only 8-bit palettized, RGB, or RGBA PNGs are supported\n");
     png_destroy_read_struct(&png_ptr, &info_ptr, NULL);
     return -1;
   }
@@ -170,15 +221,13 @@ int loadPNG(GSGLOBAL *gs, GSTEXTURE *texture, FILE *file, uint32_t max_width, ui
   return 0;
 }
 
-// Loads PNG from file into GSTEXTURE (no GS bind).
-// Supports 8-bit palettized and 32-bit RGBA. gs may be NULL.
-int loadPNGFromFile(GSGLOBAL *gs, GSTEXTURE *texture, char *path, uint32_t max_width, uint32_t max_height) {
+int loadPNGFromFile(GSTEXTURE *texture, const char *path, uint32_t expected_width, uint32_t expected_height) {
   FILE *file = fopen(path, "rb");
   if (!file) {
     DPRINTF("ui/png: failed to open %s\n", path);
     return -1;
   }
-  int res = loadPNG(gs, texture, file, max_width, max_height);
+  int res = loadPNG(texture, file, expected_width, expected_height, 1);
   fclose(file);
   if (res)
     DPRINTF("ui/png: failed to load %s: %d\n", path, res);
@@ -193,7 +242,7 @@ int loadPNGFromMemory(GSGLOBAL *gs, GSTEXTURE *texture, void *buf, size_t size) 
     DPRINTF("ui/png: failed to fmemopen file at %p (size %d)\n", buf, size);
     return -1;
   }
-  int res = loadPNG(gs, texture, file, 0, 0);
+  int res = loadPNG(texture, file, 0, 0, 0);
   fclose(file);
   if (res)
     DPRINTF("ui/png: failed to load file at %p (size %d): %d\n", buf, size, res);
