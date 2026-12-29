@@ -16,10 +16,12 @@ Since NHDDL only launches Neutrino, PADEMU, IGR, IGS, cheats and other features 
 ### Controls
 
 Global button conventions:
+
 - **Cross**/**Circle** — select/confirm/activate
 - **Triangle** — back/cancel
 
 Title list:
+
 - **Up**/**Down** — previous/next title (long names scroll horizontally)
 - **L1**/**R1** — previous/next page (or start/end of the list)
 - **Cross**/**Circle** — launch the selected title
@@ -28,18 +30,21 @@ Title list:
 - **Start** — NHDDL menu (enabled devices, NHDDL options, reload, exit)
 
 Folder view:
+
 - **Square** — title options
 - **Triangle** — up a level
 - **Start** — NHDDL menu
 - **Cross**/**Circle** — enter folder/device or launch title
 
 Title options:
+
 - **Triangle** — save and back
 - **Start** — discard
 - **Square** — test
 - **Cross**/**Circle** — toggle/open.
 
 Path settings:
+
 - **Triangle** — back
 - **Square** — clear
 - **Cross**/**Circle** — open a file picker
@@ -102,7 +107,7 @@ Updating `nhddl.elf` is as simple as replacing `nhddl.elf` with the latest versi
 `device=ata` must be present in `nhddl.cnf`.
 
 #### MX4SIO
- 
+
 `device=mx4sio` must be present in `nhddl.cnf`.
 
 #### USB
@@ -128,6 +133,7 @@ The Neutrino directory must be writable.
 UDPFS may be enabled together with SMB or NFS. SMB and NFS cannot be enabled at the same time.
 
 Recommended UDPFS server implementations:
+
 - [udpfsd](https://github.com/pcm720/udpfsd) by pcm720
   - More optimized for unattended server and router installations
   - Supports multiple PS2 consoles at a time
@@ -161,7 +167,7 @@ Cannot be enabled together with SMB; UDPFS may be combined with NFS.
 
 #### DVR (PSX DESR only)
 
-`device=dvr` must be present in `nhddl.cnf`.  
+`device=dvr` must be present in `nhddl.cnf`.
 
 Supported only on PSX DESR consoles (`rom0:PSXVER`).  
 ISOs are searched on `dvr_pfs0:` (`dvr_hdd0:__xcontents`).
@@ -181,6 +187,7 @@ ISOs can be stored almost anywhere on the storage device, but no more than 5 dir
 For example, ISOs stored in `DVD/A/B/C/D` will be scanned and added to the list, but ISOs stored in `DVD/A/B/C/D/E` will be ignored.
 
 Furthermore, directories that start with `.`, `$` and the following directories are ignored to speed up the scanning process:
+
 - `nhddl`
 - `APPS`
 - `ART`
@@ -191,12 +198,6 @@ Furthermore, directories that start with `.`, `$` and the following directories 
 - `VMC`
 - `XEBPLUS`
 - `MemoryCards`
-
-### Displaying cover art
-
-NHDDL uses the same file naming convention and file format used by OPL.  
-Just put **140x200 PNG** files named `<title ID>_COV.png` (e.g. `SLUS_200.02_COV.png`) into the `ART` directory on the root of your device.  
-If unsure where to get your cover art from, check out the latest version of [OPL Manager](https://oplmanager.com).
 
 ### Passing arguments
 
@@ -240,21 +241,68 @@ By default, system video mode is used, UI language is English (`en`), title list
 
 `lang=` takes a short language code baked into the ELF (e.g. `lang=en`), unknown codes are ignored. The same option is available under **NHDDL options → Language**.
 
-Optional UI font override (not part of `nhddl.cnf`): place `theme/font.ttf` under the NHDDL root to replace the embedded font. There is no theme config file yet.
-
 To disable a flag, comment out the line with `#` (e.g. `#device=ata`).
 
 See [this file](examples/nhddl.cnf) for an example of a valid `nhddl.cnf` file and a list of all supported options and possible values.
+
+### UI theming and cover art
+
+Put optional theme files in the `theme/` directory next to NHDDL.
+
+- `font.ttf` — replaces the embedded font
+- `bg.png` — adds a custom background
+- `theme.cnf` — configures the UI colors
+
+```ini
+bg_screen=101418
+bg_popup=202832
+text_primary=808080
+text_secondary=505050
+text_selected=0072A0
+bg_overlay=00000080
+```
+
+|                  |                                                                         | Format                                                      |
+| ---------------- | ----------------------------------------------------------------------- | ----------------------------------------------------------- |
+| `bg_screen`      | Solid screen background                                                 | Hexadecimal RGB                                             |
+| `bg_popup`       | Background of menus, dialogs, and on-screen messages                    | Hexadecimal RGB                                             |
+| `text_primary`   | Regular text, such as unselected list entries and option values         | Hexadecimal RGB                                             |
+| `text_secondary` | Screen titles, game details, button prompt labels, and button icon tint | Hexadecimal RGB                                             |
+| `text_selected`  | Text of the selected item                                               | Hexadecimal RGB                                             |
+| `bg_overlay`     | Tint over the screen behind a popup                                     | Hexadecimal RGBA (with A `00` — transparent, `FF` — opaque) |
+
+Note that RGB colors use six hexadecimal digits while RGBA colors use eight.  
+Missing or invalid values use the built-in colors. The splash and visual Game ID always use a fixed black background.
+
+Use a **640×480, 8-bit indexed PNG** for `theme/bg.png`.  
+When widescreen is enabled, the background will be cropped to 640×360 (vertically-centered). A missing or incompatible image falls back to the solid background color.
+
+#### Displaying cover art
+
+NHDDL uses the same file naming convention and file format used by OPL.
+Cover art requires **140×200, 8-bit indexed PNG** files.
+Name each cover `<title ID>_COV.png` (e.g. `SLUS_200.02_COV.png`) and put it in the `ART` directory at the root of your device.
+If unsure where to get your cover art from, check out the latest version of [OPL Manager](https://oplmanager.com).
+
+#### Converting images with ImageMagick
+
+```sh
+$ magick background.jpg -auto-orient -resize '640x480^' -gravity center -extent 640x480 PNG8:bg.png
+$ magick cover.jpg PNG8:cover.png
+```
+
+The cover art command assumes the source image is 140x200.  
+Put the converted background in `theme/` and move and rename the cover as described above.
 
 ### Network configuration
 
 PS2 network and backend server settings are stored in separate files next to `nhddl.cnf`:
 
-| File                                    | Purpose            | Fields                                  |
-| --------------------------------------- | ------------------ | --------------------------------------- |
-| [`ipconfig.cnf`](examples/ipconfig.cnf) | Shared PS2 address | `ip`, `mask`, `gw`                      |
-| [`smb.cnf`](examples/smb.cnf)           | SMB server overlay | `srv`, `user`, `pass`, `share`          |
-| [`nfs.cnf`](examples/nfs.cnf)           | NFS server overlay | `srv`, `export`, optional `uid`/`gid` |
+| File                                    | Purpose            | Fields                                |
+| --------------------------------------- | ------------------ | ------------------------------------- |
+| [`ipconfig.cnf`](examples/ipconfig.cnf) | Shared PS2 address | `ip`, `mask`, `gw`                    |
+| [`smb.cnf`](examples/smb.cnf)           | SMB server options | `srv`, `user`, `pass`, `share`        |
+| [`nfs.cnf`](examples/nfs.cnf)           | NFS server options | `srv`, `export`, optional `uid`/`gid` |
 
 Empty `ip`/ `mask`/`gw` after `ipconfig.cnf` are filled from `mc?:/SYS-CONF/IPCONFIG.DAT` when network modules initialize.  
 If `ip` remains empty or is set to `dhcp`, NHDDL requests an IP address via DHCP.
@@ -330,7 +378,8 @@ Arguments stored in `nhddl/global.cnf` are applied to every ISO by default.
 #### ISO-specific files
 
 NHDDL loads `nhddl/title/<ISO name>.cnf` using the filename with its final extension removed.  
-For example, `SLUS_123.45.Example.iso` uses `nhddl/title/SLUS_123.45.Example.cnf`, and `Example.iso` uses `nhddl/title/Example.cnf`.  For HDL titles, just the title name is used as the ISO-specific cnfig.
+For example, `SLUS_123.45.Example.iso` uses `nhddl/title/SLUS_123.45.Example.cnf`, and `Example.iso` uses `nhddl/title/Example.cnf`.  
+For HDL titles, just the title name is used as the ISO-specific config.
 
 NHDDL can create this file automatically when options are saved from the UI.  
 Known path arguments are stored relative to device mountpoint (e.g. `/VMC/vmc1.bin`, not `usb:/VMC/vmc1.bin`).
@@ -366,10 +415,13 @@ DVD/
 
 <details>
     <summary>Title list</summary>
-    <img src="img/titles.png">
+    <img src="img/titles.png" alt="Title list">
 </details>
 <details>
-    <summary>Title options</summary>
-    <img src="img/options1.png">
-    <img src="img/options2.png">
+    <summary>Per-title options</summary>
+    <img src="img/options1.png" alt="Per-title options">
+</details>
+<details>
+    <summary>NHDDL options</summary>
+    <img src="img/options2.png" alt="NHDDL options">
 </details>
