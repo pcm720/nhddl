@@ -10,6 +10,7 @@
 #include "neutrino/netcfg.h"
 #include "neutrino/neutrino.h"
 #include "neutrino/neutrino_arg_defs.h"
+#include "neutrino/neutrino_arg_marshal.h"
 #include "ui/visual_game_id.h"
 #include <errno.h>
 #include <limits.h>
@@ -50,10 +51,16 @@ static void overrideArgument(ArgumentList *arguments, const char *name, char *va
 static int getNeutrinoDirectory(char *out, size_t outSize, const char *path) {
   if (!path || !path[0] || !out || outSize == 0)
     return -EINVAL;
-  const char *slash = strrchr(path, '/');
-  if (!slash)
-    return -EINVAL;
-  size_t len = (size_t)(slash - path);
+  const char *end = strrchr(path, '/');
+  if (!end) {
+    end = strchr(path, ':');
+    if (!end)
+      return -EINVAL;
+    end++;
+  } else if (end > path && end[-1] == ':') {
+    end++;
+  }
+  size_t len = (size_t)(end - path);
   if (len == 0 || len >= outSize)
     return -EINVAL;
   memcpy(out, path, len);
@@ -172,7 +179,11 @@ int launchTarget(Target *target, ArgumentList *arguments) {
 
   // Effective BSD: enabled CNF entry wins over device default
   Argument *bsdArg = getArgument(arguments, bsdArgument);
-  const char *effectiveBSD = (bsdArg && !bsdArg->isDisabled && bsdArg->value && bsdArg->value[0]) ? bsdArg->value : bsdValue;
+  const char *effectiveBSD = bsdValue;
+  if (bsdArg && !bsdArg->isDisabled && bsdArg->value && bsdArg->value[0])
+    effectiveBSD = bsdArg->value;
+  else
+    neutrinoArgMarshalValue(bsdArgument, bsdValue, 1, arguments);
 
   char neutrinoDir[PATH_MAX];
   if (!getNeutrinoDirectory(neutrinoDir, sizeof(neutrinoDir), neutrinoPath)) {
@@ -193,7 +204,6 @@ int launchTarget(Target *target, ArgumentList *arguments) {
   DPRINTF("neutrino: mounting VMC on MMCE devices\n");
   mmceMountVMC(target->id, neutrinoPath);
 
-  overrideArgument(arguments, bsdArgument, bsdValue);
   char fullPathBuf[PATH_MAX];
   if (!getTargetFullPath(target, fullPathBuf, sizeof(fullPathBuf)))
     overrideArgument(arguments, isoArgument, fullPathBuf);
