@@ -96,7 +96,7 @@ int initBackend(DeviceType device, int skipDeviceInit) {
     if (loadDeviceModules(device))
       return -EIO;
     if (listInvalidated)
-      rescanAllBackendDevices();
+      rescanAllBackendDevices(0);
   }
 
   int nextSlot = getBackendDeviceCount();

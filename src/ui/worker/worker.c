@@ -1,6 +1,5 @@
 #include "ui/worker/worker.h"
 #include "backends/backends.h"
-#include "backends/cache.h"
 #include "config/config.h"
 #include "config/nhddl.h"
 #include "dprintf.h"
@@ -70,7 +69,7 @@ static void runInitList(void) {
     struct BackendDevice *dev = getBackendDeviceAt(i);
     DPRINTF("ui/worker: scanning %s\n", dev->mountpoint);
     if (dev->scan && !dev->titles)
-      scanBackendDevice(dev);
+      scanBackendDevice(dev, 0);
   }
 
   s_result.listChanged = 1;
@@ -106,23 +105,18 @@ static void runSaveConfig(void) {
     setResultError(uiStr(UI_STR_CONFIG_SAVE_WRITE));
 }
 
-static void runRescan(void) {
+static void runRescan(int rebuildCache) {
   removeBackendsDisabledInConfig();
   initMissingEnabledBackends();
-  rescanAllBackendDevices();
+  int ret = rescanAllBackendDevices(rebuildCache);
   s_result.listChanged = 1;
-}
 
-static void runInvalidateCache(void) {
-  removeBackendsDisabledInConfig();
-  int n = getBackendDeviceCount();
-  for (int i = 0; i < n; i++) {
-    struct BackendDevice *dev = getBackendDeviceAt(i);
-    if (dev)
-      invalidateTitleIDCache(dev);
+  if (rebuildCache && s_result.ok) {
+    if (ret != 0)
+      setResultError(uiStr(UI_STR_CACHE_REBUILD_FAILED));
+    else
+      snprintf(s_result.message, sizeof(s_result.message), "%s", uiStr(UI_STR_CACHE_REBUILT));
   }
-  strncpy(s_result.message, uiStr(UI_STR_CACHE_INVALIDATED), WORKER_MESSAGE_SIZE - 1);
-  s_result.message[WORKER_MESSAGE_SIZE - 1] = '\0';
 }
 
 static void workerThread(void *arg) {
@@ -147,10 +141,10 @@ static void workerThread(void *arg) {
       runSaveConfig();
       break;
     case WorkerJob_Rescan:
-      runRescan();
+      runRescan(0);
       break;
-    case WorkerJob_InvalidateCache:
-      runInvalidateCache();
+    case WorkerJob_RebuildCache:
+      runRescan(1);
       break;
     case WorkerJob_None:
     default:

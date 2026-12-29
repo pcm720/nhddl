@@ -10,7 +10,7 @@
 #define LIST_INVALIDATED 0x80000000
 
 // Must scan the device for titles and fill device->titles
-typedef int (*titleScanFunc)(struct BackendDevice *device);
+typedef int (*titleScanFunc)(struct BackendDevice *device, int rebuildCache);
 // Must sync the device (e.g. flush PFS for HDL)
 typedef void (*syncFunc)(struct BackendDevice *device);
 // Must release device resources (e.g. unmount PFS for HDL). Called before launch, exit, or IOP reboot.
@@ -45,7 +45,7 @@ Target *getLastLaunchedTarget(void);
 //
 // Setters
 //
-void scanBackendDevice(struct BackendDevice *device);
+int scanBackendDevice(struct BackendDevice *device, int rebuildCache);
 void updateTargetFlagsAndPersist(struct BackendDevice *device, Target *target, uint32_t flags);
 
 // Initializes backend for the given device type (loads device modules, removes conflicting backends, runs backend init).
@@ -65,7 +65,7 @@ int getMountpointFromPath(const char *path, char *buf, size_t bufSize);
 void freeBackendDeviceTitles(struct BackendDevice *device);
 void freeAllBackendTitles(void);
 // Rescans all backend devices (rebuilds device->titles). Call before rebuilding the title list view.
-void rescanAllBackendDevices(void);
+int rescanAllBackendDevices(int rebuildCache);
 // Drops backends whose type is not in getEnabledDevices() (sync/cleanup, free titles and mountpoints).
 void removeBackendsDisabledInConfig(void);
 // Fills out[] with each DeviceType bit set in config (getEnabledDevices()), up to maxCount. Returns count.
@@ -78,7 +78,7 @@ void cleanupAllBackends(void);
 //
 // Device-specific scanning (take BackendDevice *, operate on device->titles)
 //
-int findISO(struct BackendDevice *device);
-int findHDLTargets(struct BackendDevice *device);
+int findISO(struct BackendDevice *device, int rebuildCache);
+int findHDLTargets(struct BackendDevice *device, int rebuildCache);
 
 #endif

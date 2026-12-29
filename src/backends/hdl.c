@@ -284,7 +284,7 @@ Target *scanPartition(char *deviceMountpoint, char *partitionName, uint32_t star
 
 // Scans given storage device and fills device->titles with valid launch candidates
 // Returns 0 if successful, non-zero if no targets were found or an error occurs
-int findHDLTargets(struct BackendDevice *device) {
+int findHDLTargets(struct BackendDevice *device, int rebuildCache) {
   if (!device || !device->mountpoint)
     return -ENODEV;
   if (device->titles)
@@ -331,7 +331,7 @@ int findHDLTargets(struct BackendDevice *device) {
   }
 
   TitleIDCache *cache = calloc(1, sizeof(TitleIDCache));
-  int cacheNeedsSave = 0;
+  int cacheNeedsSave = rebuildCache;
   if (!cache) {
     cacheNeedsSave = 1;
   } else {
@@ -358,10 +358,12 @@ int findHDLTargets(struct BackendDevice *device) {
     curTitle = curTitle->next;
   }
 
+  int ret = 0;
   if (cacheNeedsSave) {
     DPRINTF("backends/hdl: updating title cache...\n");
-    if (storeTitleIDCache(result, device))
+    ret = storeTitleIDCache(result, device);
+    if (ret)
       DPRINTF("backends/hdl: error: failed to save title cache\n");
   }
-  return 0;
+  return ret;
 }

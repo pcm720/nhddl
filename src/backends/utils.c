@@ -4,11 +4,12 @@
 #include "backends/target.h"
 #include <string.h>
 
-void scanBackendDevice(struct BackendDevice *device) {
-  if (device && device->scan) {
-    device->scan(device);
-    loadLastLaunchedIndex(device);
-  }
+int scanBackendDevice(struct BackendDevice *device, int rebuildCache) {
+  if (!device || !device->scan)
+    return 0;
+  int ret = device->scan(device, rebuildCache);
+  loadLastLaunchedIndex(device);
+  return ret;
 }
 
 void updateTargetFlagsAndPersist(struct BackendDevice *device, Target *target, uint32_t flags) {

@@ -17,7 +17,7 @@
 #include <unistd.h>
 
 int _findISO(DIR *directory, TargetList *result, struct BackendDevice *device);
-void processTitleID(TargetList *result, struct BackendDevice *device);
+static int processTitleID(TargetList *result, struct BackendDevice *device, int rebuildCache);
 
 // Directories to skip when browsing for ISOs
 const char *ignoredDirs[] = {
@@ -30,7 +30,7 @@ static int curRecursionLevel = 1;
 
 // Scans given storage device and fills device->titles with valid launch candidates
 // Returns 0 if successful, non-zero if no targets were found or an error occurs
-int findISO(struct BackendDevice *device) {
+int findISO(struct BackendDevice *device, int rebuildCache) {
   if (!device || device->type == Device_None || device->mountpoint == NULL)
     return -ENODEV;
   if (device->titles)
@@ -46,14 +46,14 @@ int findISO(struct BackendDevice *device) {
     DPRINTF("backends/iso: failed to open %s\n", device->mountpoint);
     free(device->titles);
     device->titles = NULL;
-    return -ENOENT;
+    return -ENODEV;
   }
   chdir(device->mountpoint);
   if (_findISO(directory, result, device)) {
     closedir(directory);
     freeTargetList(device->titles);
     device->titles = NULL;
-    return -ENOENT;
+    return -EIO;
   }
   closedir(directory);
 
@@ -67,7 +67,7 @@ int findISO(struct BackendDevice *device) {
     device->titles = NULL;
     return -ENOENT;
   }
-  processTitleID(result, device);
+  int cacheResult = processTitleID(result, device, rebuildCache);
   if (result->first == NULL) {
     freeTargetList(device->titles);
     device->titles = NULL;
@@ -80,7 +80,7 @@ int findISO(struct BackendDevice *device) {
     idx++;
     curTitle = curTitle->next;
   }
-  return 0;
+  return cacheResult;
 }
 
 // Searches rootpath and adds discovered ISOs to TargetList
@@ -213,13 +213,13 @@ int _findISO(DIR *directory, TargetList *result, struct BackendDevice *device) {
 }
 
 // Fills in title ID for every entry in the list
-void processTitleID(TargetList *result, struct BackendDevice *device) {
+static int processTitleID(TargetList *result, struct BackendDevice *device, int rebuildCache) {
   if (result->total == 0)
-    return;
+    return 0;
 
   // Load title cache
   TitleIDCache *cache = calloc(1, sizeof(TitleIDCache));
-  int isCacheUpdateNeeded = 0;
+  int isCacheUpdateNeeded = rebuildCache;
   if (!cache) {
     isCacheUpdateNeeded = 1;
   } else if (loadTitleIDCache(cache, device)) {
@@ -250,7 +250,7 @@ void processTitleID(TargetList *result, struct BackendDevice *device) {
     CacheEntry *cached = (cache != NULL) ? getCachedEntry(curTarget->path, cache) : NULL;
 
     int sizeMatches = 0;
-    if (cached != NULL) {
+    if (cached != NULL && !rebuildCache) {
       struct stat st;
       sizeMatches = (cached->fileSize == 0) || (!stat(fullPathBuf, &st) && (uint64_t)st.st_size == cached->fileSize);
     }
@@ -284,10 +284,12 @@ void processTitleID(TargetList *result, struct BackendDevice *device) {
     linked++;
   result->total = linked;
 
-  if ((cacheMisses > 0) || (isCacheUpdateNeeded)) {
+  int ret = 0;
+  if (cacheMisses > 0 || isCacheUpdateNeeded) {
     DPRINTF("backends/iso: updating title ID cache...\n");
-    if (storeTitleIDCache(result, device)) {
+    ret = storeTitleIDCache(result, device);
+    if (ret)
       DPRINTF("backends/iso: failed to save title ID cache\n");
-    }
   }
+  return ret;
 }

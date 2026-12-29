@@ -118,8 +118,6 @@ static void destroyBackendDeviceEntry(struct BackendDevice *d) {
 // Remove backends for device types the user disabled in config; compact the array.
 void removeBackendsDisabledInConfig(void) {
   DeviceType enabled = getEnabledDevices();
-  if (enabled == Device_None)
-    return;
 
   int write = 0;
   for (int read = 0; read < MAX_DEVICES; read++) {
@@ -197,10 +195,14 @@ void cleanupAllBackends(void) {
 }
 
 // Rescan all backend devices (e.g. after conflict reinit)
-void rescanAllBackendDevices(void) {
-  for (int i = 0; i < MAX_DEVICES && backendDevices[i].type != Device_None; i++)
-    if (backendDevices[i].scan)
-      backendDevices[i].scan(&backendDevices[i]);
+int rescanAllBackendDevices(int rebuildCache) {
+  int result = 0;
+  for (int i = 0; i < MAX_DEVICES && backendDevices[i].type != Device_None; i++) {
+    int ret = scanBackendDevice(&backendDevices[i], rebuildCache);
+    if (ret != 0 && ret != -ENOENT)
+      result = ret;
+  }
+  return result;
 }
 
 // Fills out[] with each DeviceType bit set in getEnabledDevices(), up to maxCount.

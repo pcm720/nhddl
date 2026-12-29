@@ -14,7 +14,7 @@ typedef enum {
   WorkerJob_LoadCover,
   WorkerJob_SaveConfig,
   WorkerJob_Rescan,
-  WorkerJob_InvalidateCache,
+  WorkerJob_RebuildCache,
 } WorkerJobType;
 
 typedef enum {

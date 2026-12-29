@@ -39,23 +39,26 @@ typedef struct {
 #define CACHE_METADATA_SIZE sizeof(CacheMetadata)
 #define CACHE_ENTRY_HEADER_SIZE sizeof(CacheEntryHeader)
 
+// Returns the stored path length for a title that can be cached.
+static size_t cacheTitlePath(const Target *title, const struct BackendDevice *device, char *fullPath) {
+  if (title->device != device || !title->id || strnlen(title->id, 12) != 11 || !title->path || !title->path[0])
+    return 0;
+  if (getTargetFullPath(title, fullPath, PATH_MAX))
+    return 0;
+  return strlen(title->path) + 1;
+}
+
 // Saves TargetList into title ID cache on given storage device
 int storeTitleIDCache(TargetList *list, struct BackendDevice *device) {
   if (list->total == 0) {
     return 0;
   }
 
-  // Get total number of valid cache entries (must match filters in the write loop below)
+  char fullPathBuf[PATH_MAX];
   int total = 0;
-  Target *curTitle = list->first;
-  while (curTitle != NULL) {
-    if (curTitle->device != device) {
-      curTitle = curTitle->next;
-      continue;
-    }
-    if (curTitle->id != NULL && strnlen(curTitle->id, 12) == 11)
+  for (Target *t = list->first; t != NULL; t = t->next) {
+    if (cacheTitlePath(t, device, fullPathBuf))
       total++;
-    curTitle = curTitle->next;
   }
   if (total == 0) {
     DPRINTF("backends/cache: warning: no valid cache entries found\n");
@@ -113,35 +116,11 @@ int storeTitleIDCache(TargetList *list, struct BackendDevice *device) {
   }
 
   // Write each entry
-  curTitle = list->first;
-  while (curTitle != NULL) {
-    // Ignore empty entries or entries not belonging to the current device
-    if ((curTitle->id == NULL || strnlen(curTitle->id, 12) < 11) || (curTitle->device != device)) {
-      curTitle = curTitle->next;
+  for (Target *curTitle = list->first; curTitle != NULL; curTitle = curTitle->next) {
+    size_t pathLen = cacheTitlePath(curTitle, device, fullPathBuf);
+    if (!pathLen)
       continue;
-    }
-    if (curTitle->path == NULL) {
-      curTitle = curTitle->next;
-      continue;
-    }
 
-    // Path is already relative to device mountpoint
-    size_t pl = strnlen(curTitle->path, PATH_MAX);
-    if (pl == 0 || pl >= PATH_MAX) {
-      curTitle = curTitle->next;
-      continue;
-    }
-    size_t pathLen = pl + 1;
-    if (pathLen > 0xFFFFFFFFu) {
-      curTitle = curTitle->next;
-      continue;
-    }
-
-    char fullPathBuf[PATH_MAX];
-    if (getTargetFullPath(curTitle, fullPathBuf, sizeof(fullPathBuf))) {
-      curTitle = curTitle->next;
-      continue;
-    }
     if (stat(fullPathBuf, &st)) {
       st.st_size = 0;
     }
@@ -175,11 +154,8 @@ int storeTitleIDCache(TargetList *list, struct BackendDevice *device) {
       remove(cachePath);
       return -EIO;
     }
-    curTitle = curTitle->next;
   }
-  fclose(file);
-
-  return 0;
+  return fclose(file) == 0 ? 0 : -EIO;
 }
 
 // Loads title ID cache from storage into cache
@@ -229,69 +205,67 @@ int loadTitleIDCache(TitleIDCache *cache, struct BackendDevice *device) {
     return -EINVAL;
   }
 
-  // Allocate memory for cache entries based on total entry count from header metadata
-  int readIndex = 0;
-  if (meta.total > (uint64_t)INT_MAX) {
+  // The number of records must match the header.
+  if (meta.total > INT_MAX || meta.total > SIZE_MAX / sizeof(CacheEntry)) {
     DPRINTF("backends/cache: error: cache entry count too large\n");
     fclose(file);
     return -EINVAL;
   }
   int totalEntries = (int)meta.total;
-  cache->entries = malloc((sizeof(CacheEntry) * (size_t)totalEntries));
-  if (cache->entries == NULL) {
-    DPRINTF("backends/cache: error: can't allocate enough memory\n");
-    fclose(file);
-    return -ENOMEM;
+  if (totalEntries > 0) {
+    cache->entries = malloc(sizeof(CacheEntry) * (size_t)totalEntries);
+    if (!cache->entries) {
+      fclose(file);
+      return -ENOMEM;
+    }
   }
 
-  // Read each entry (V3 only)
   CacheEntryHeader header;
-  char pathBuf[PATH_MAX + 1];
-  while (!feof(file)) {
-    pathBuf[0] = '\0';
-    result = fread(&header, 1, CACHE_ENTRY_HEADER_SIZE, file);
-    if (result != CACHE_ENTRY_HEADER_SIZE) {
-      if (!feof(file))
-        DPRINTF("backends/cache: warning: read less than expected, title ID cache might be incomplete\n");
+  char pathBuf[PATH_MAX];
+  int readIndex = 0;
+  for (; readIndex < totalEntries; readIndex++) {
+    if (fread(&header, 1, CACHE_ENTRY_HEADER_SIZE, file) != CACHE_ENTRY_HEADER_SIZE)
       break;
-    }
-    if (header.pathLength == 0 || header.pathLength > PATH_MAX) {
-      DPRINTF("backends/cache: warning: invalid path length in cache entry\n");
+    if (header.pathLength == 0 || header.pathLength > sizeof(pathBuf))
       break;
-    }
-    result = fread(&pathBuf, 1, header.pathLength, file);
-    if (result != header.pathLength) {
-      DPRINTF("backends/cache: warning: read less than expected, title ID cache might be incomplete\n");
+    if (fread(pathBuf, 1, header.pathLength, file) != header.pathLength || pathBuf[header.pathLength - 1] != '\0')
       break;
-    }
-    pathBuf[header.pathLength] = '\0';
 
     CacheEntry *entry = &cache->entries[readIndex];
+    entry->fullPath = strdup(pathBuf);
+    if (!entry->fullPath)
+      break;
     memcpy(entry->titleID, header.titleID, sizeof(entry->titleID));
     entry->titleID[11] = '\0';
-    entry->fullPath = strdup(pathBuf);
     entry->fileSize = header.fileSize;
     entry->flags = header.flags & CachedTitleFlagsMask;
-    readIndex++;
   }
+
+  int valid = readIndex == totalEntries && fgetc(file) == EOF && !ferror(file);
   fclose(file);
-
-  // Free unused memory
-  if (readIndex != totalEntries)
-    cache->entries = realloc(cache->entries, sizeof(CacheEntry) * (size_t)readIndex);
-
-  cache->total = readIndex;
+  if (!valid) {
+    DPRINTF("backends/cache: invalid cache entries, rescanning\n");
+    for (int i = 0; i < readIndex; i++)
+      free(cache->entries[i].fullPath);
+    free(cache->entries);
+    cache->entries = NULL;
+    return -EINVAL;
+  }
+  cache->total = totalEntries;
   return 0;
 }
 
 // Returns a pointer to cache entry or NULL if path is not found in the cache.
 // path must be relative to device mountpoint (same format as stored in cache entries).
 CacheEntry *getCachedEntry(char *path, TitleIDCache *cache) {
-  for (int i = cache->lastMatchedIdx; i < cache->total; i++) {
-    if (!strcmp(cache->entries[i].fullPath, path)) {
-      cache->lastMatchedIdx = i;
-      return &cache->entries[i];
+  int idx = cache->lastMatchedIdx;
+  for (int i = 0; i < cache->total; i++) {
+    if (!strcmp(cache->entries[idx].fullPath, path)) {
+      cache->lastMatchedIdx = idx;
+      return &cache->entries[idx];
     }
+    if (++idx == cache->total)
+      idx = 0;
   }
   return NULL;
 }
@@ -403,17 +377,5 @@ int updateLastLaunchedTitle(Target *target) {
       }
     }
   }
-  return 0;
-}
-
-// Removes the title ID cache file on the device so the next scan will rebuild from storage.
-int invalidateTitleIDCache(struct BackendDevice *device) {
-  if (!device || device->type == Device_None || !device->mountpoint)
-    return -1;
-  struct BackendDevice *configDevice = device->metadev ? device->metadev : device;
-  char cachePath[PATH_MAX];
-  buildConfigFilePath(cachePath, configDevice->mountpoint, titleIDCacheFile);
-  if (remove(cachePath) != 0)
-    return -1;
   return 0;
 }

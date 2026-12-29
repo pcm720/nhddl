@@ -160,7 +160,7 @@ static const char *mainMenuEntry(int i) {
   case 3:
     return uiStr(UI_STR_RELOAD_LIST);
   case 4:
-    return uiStr(UI_STR_INVALIDATE_CACHE);
+    return uiStr(UI_STR_REBUILD_CACHE);
   default:
     return uiStr(UI_STR_EXIT);
   }
@@ -219,8 +219,10 @@ static ViewResult mainMenuOnInput(View *v, int padInput) {
         showOSD(uiStr(UI_STR_RELOADING), 120);
       break;
     case 4:
-      if (workerRequest(WorkerJob_InvalidateCache) != 0)
-        showOSD(uiStr(UI_STR_INVALIDATE_BUSY), 120);
+      if (requestRescan(d, getEnabledDevices(), WorkerJob_RebuildCache, 0) != 0)
+        showOSD(uiStr(UI_STR_REBUILD_CACHE_BUSY), 120);
+      else
+        showOSD(uiStr(UI_STR_REBUILDING_CACHE), 120);
       break;
     case 5:
       viewStackPush(viewStack, exitModalGetView());
