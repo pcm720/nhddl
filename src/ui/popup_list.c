@@ -108,19 +108,19 @@ void popupListDraw(const PopupListDesc *desc, int zOrder) {
   if (sel >= desc->count)
     sel = desc->count - 1;
 
-  uiDrawRectRounded(gsGlobal, vx1, vy1, vx2, vy2, POPUP_ROUNDRECT_RADIUS, zOrder, ModalBGColor);
+  uiDrawRectRounded(gsGlobal, vx1, vy1, vx2, vy2, POPUP_ROUNDRECT_RADIUS, zOrder, uiColors.panel);
 
   int entryY = vy1 + SCENE_KEEPOUT;
   if (desc->title != NULL) {
     if (desc->title[0])
-      fontRenderString(FONT_DEFAULT, centerX, entryY, FONT_ALIGN_HCENTER, 0, 0, zOrder, desc->title, HeaderTextColor);
+      fontRenderString(FONT_DEFAULT, centerX, entryY, FONT_ALIGN_HCENTER, 0, 0, zOrder, desc->title, uiColors.heading);
     entryY += SCENE_ROW_SIZE;
   }
 
   char valueBuf[VALUE_BUF_SIZE];
   for (int i = 0; i < desc->count; i++) {
     const PopupListItem *it = &desc->items[i];
-    uint64_t col = (i == sel) ? ColorSelected : FontMainColor;
+    uint64_t col = (i == sel) ? uiColors.selected : uiColors.text;
 
     if (desc->style == PopupList_Choices) {
       int on = desc->isOn ? desc->isOn(i, desc->userdata) : (i == sel);

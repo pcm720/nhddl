@@ -67,12 +67,12 @@ static void titleOptionsSelectorModalDraw(View *v, int zOrder) {
   const int vx2 = POPUP_X + POPUP_W, vy2 = vy1 + POPUP_H;
   const int centerX = (vx1 + vx2) / 2;
 
-  uiDrawRectRounded(gsGlobal, vx1, vy1, vx2, vy2, POPUP_ROUNDRECT_RADIUS, zOrder, ModalBGColor);
+  uiDrawRectRounded(gsGlobal, vx1, vy1, vx2, vy2, POPUP_ROUNDRECT_RADIUS, zOrder, uiColors.panel);
   int y = vy1 + SCENE_KEEPOUT;
-  fontRenderString(FONT_DEFAULT, centerX, y, FONT_ALIGN_HCENTER, 0, 0, zOrder, uiStr(UI_STR_TITLE_OPTIONS), HeaderTextColor);
+  fontRenderString(FONT_DEFAULT, centerX, y, FONT_ALIGN_HCENTER, 0, 0, zOrder, uiStr(UI_STR_TITLE_OPTIONS), uiColors.heading);
   y += SCENE_ROW_SIZE * 1.5;
   for (int i = 0; i < ENTRY_COUNT; i++) {
-    uint64_t col = (i == s_menuSelection) ? ColorSelected : FontMainColor;
+    uint64_t col = (i == s_menuSelection) ? uiColors.selected : uiColors.text;
     fontRenderString(FONT_DEFAULT, centerX, y, FONT_ALIGN_HCENTER, 0, 0, zOrder, selectorEntry(i, selected), col);
     y += SCENE_ROW_SIZE;
   }
@@ -213,14 +213,14 @@ static void titleOptionsDraw(View *v, int zOrder) {
   int lineH = uiFontLineHeight();
   int isTop = (viewStackTop(viewStack) == v);
 
-  uiDrawRect(gsGlobal, 0, 0, SCENE_VW, SCENE_VH, zOrder, BGColor);
+  uiDrawRect(gsGlobal, 0, 0, SCENE_VW, SCENE_VH, zOrder, uiColors.background);
 
   if (d->isGlobal)
     fontRenderString(FONT_DEFAULT, SCENE_VW / 2, SCENE_KEEPOUT, FONT_ALIGN_HCENTER, 0, 0, zOrder, uiStr(UI_STR_GLOBAL_NEUTRINO_CONFIG),
-                     HeaderTextColor);
+                     uiColors.heading);
   else
     fontRenderString(FONT_DEFAULT, SCENE_VW / 2, SCENE_KEEPOUT, FONT_ALIGN_HCENTER, 0, 0, zOrder,
-                     d->target && d->target->name ? d->target->name : uiStr(UI_STR_NO_NAME), HeaderTextColor);
+                     d->target && d->target->name ? d->target->name : uiStr(UI_STR_NO_NAME), uiColors.heading);
 
   if (!isTop)
     return;
@@ -231,11 +231,11 @@ static void titleOptionsDraw(View *v, int zOrder) {
     int metaY = SCENE_CONTENT_BOTTOM - lineH;
     if (d->target->path && d->target->device && d->target->device->mountpoint) {
       snprintf(d->lineBuf, sizeof(d->lineBuf), "%s%s", d->target->device->mountpoint, d->target->path);
-      fontRenderString(FONT_DEFAULT, SCENE_VW / 2, metaY, FONT_ALIGN_HCENTER, 0, 0, zOrder, d->lineBuf, HeaderTextColor);
+      fontRenderString(FONT_DEFAULT, SCENE_VW / 2, metaY, FONT_ALIGN_HCENTER, 0, 0, zOrder, d->lineBuf, uiColors.heading);
       metaY -= lineH;
     }
     if (d->target->id) {
-      fontRenderString(FONT_DEFAULT, SCENE_VW / 2, metaY, FONT_ALIGN_HCENTER, 0, 0, zOrder, d->target->id, HeaderTextColor);
+      fontRenderString(FONT_DEFAULT, SCENE_VW / 2, metaY, FONT_ALIGN_HCENTER, 0, 0, zOrder, d->target->id, uiColors.heading);
       metaY -= lineH;
     }
     metaTop = metaY + lineH;
@@ -256,27 +256,27 @@ static void titleOptionsDraw(View *v, int zOrder) {
   int vx2 = vx1 + panelW;
   int vy1 = topY;
   int vy2 = botY;
-  uiDrawRectRounded(gsGlobal, vx1, vy1, vx2, vy2, POPUP_ROUNDRECT_RADIUS, zOrder, ModalBGColor);
+  uiDrawRectRounded(gsGlobal, vx1, vy1, vx2, vy2, POPUP_ROUNDRECT_RADIUS, zOrder, uiColors.panel);
 
   int listTop = vy1 + SCENE_KEEPOUT;
   if (panelTitle) {
-    fontRenderString(FONT_DEFAULT, (vx1 + vx2) / 2, listTop, FONT_ALIGN_HCENTER, 0, 0, zOrder + 1, panelTitle, HeaderTextColor);
+    fontRenderString(FONT_DEFAULT, (vx1 + vx2) / 2, listTop, FONT_ALIGN_HCENTER, 0, 0, zOrder + 1, panelTitle, uiColors.heading);
     listTop += lineH;
   }
   neutrinoArgEditorDraw(&d->neutrinoEditor, gsGlobal, zOrder + 1, vx1, listTop, vx2, vy2 - SCENE_KEEPOUT);
 
   int panel = neutrinoArgEditorPanel(&d->neutrinoEditor);
   if (neutrinoArgEditorOnTitleHub(&d->neutrinoEditor)) {
-    uiDrawScenePrompt(gsGlobal, 0, zOrder + 2, HeaderTextColor, ICON_TRIANGLE, uiStr(UI_STR_SAVE_AND_BACK));
-    uiDrawScenePrompt(gsGlobal, 1, zOrder + 2, HeaderTextColor, ICON_START, uiStr(UI_STR_DISCARD));
-    uiDrawScenePrompt(gsGlobal, 2, zOrder + 2, HeaderTextColor, ICON_SQUARE, uiStr(UI_STR_TEST));
-    uiDrawScenePrompt2(gsGlobal, 3, zOrder + 2, HeaderTextColor, ICON_CROSS, ICON_CIRCLE, uiStr(UI_STR_TOGGLE_OPEN));
+    uiDrawScenePrompt(gsGlobal, 0, zOrder + 2, uiColors.heading, ICON_TRIANGLE, uiStr(UI_STR_SAVE_AND_BACK));
+    uiDrawScenePrompt(gsGlobal, 1, zOrder + 2, uiColors.heading, ICON_START, uiStr(UI_STR_DISCARD));
+    uiDrawScenePrompt(gsGlobal, 2, zOrder + 2, uiColors.heading, ICON_SQUARE, uiStr(UI_STR_TEST));
+    uiDrawScenePrompt2(gsGlobal, 3, zOrder + 2, uiColors.heading, ICON_CROSS, ICON_CIRCLE, uiStr(UI_STR_TOGGLE_OPEN));
   } else if (panel == 3) {
-    uiDrawScenePrompt(gsGlobal, 0, zOrder + 2, HeaderTextColor, ICON_TRIANGLE, uiStr(UI_STR_BACK));
-    uiDrawScenePrompt(gsGlobal, 3, zOrder + 2, HeaderTextColor, ICON_SQUARE, uiStr(UI_STR_CLEAR));
+    uiDrawScenePrompt(gsGlobal, 0, zOrder + 2, uiColors.heading, ICON_TRIANGLE, uiStr(UI_STR_BACK));
+    uiDrawScenePrompt(gsGlobal, 3, zOrder + 2, uiColors.heading, ICON_SQUARE, uiStr(UI_STR_CLEAR));
   } else {
-    uiDrawScenePrompt(gsGlobal, 0, zOrder + 2, HeaderTextColor, ICON_TRIANGLE, uiStr(UI_STR_BACK));
-    uiDrawScenePrompt2(gsGlobal, 3, zOrder + 2, HeaderTextColor, ICON_CROSS, ICON_CIRCLE, uiStr(UI_STR_TOGGLE));
+    uiDrawScenePrompt(gsGlobal, 0, zOrder + 2, uiColors.heading, ICON_TRIANGLE, uiStr(UI_STR_BACK));
+    uiDrawScenePrompt2(gsGlobal, 3, zOrder + 2, uiColors.heading, ICON_CROSS, ICON_CIRCLE, uiStr(UI_STR_TOGGLE));
   }
 }
 

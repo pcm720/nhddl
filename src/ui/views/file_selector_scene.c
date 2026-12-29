@@ -243,8 +243,8 @@ static void fileSelectorDraw(View *v, int zOrder) {
   int leftX = vx1 + SCENE_KEEPOUT;
   int rightX = vx2 - SCENE_KEEPOUT;
 
-  uiDrawRectRounded(gsGlobal, vx1, vy1, vx2, vy2, POPUP_ROUNDRECT_RADIUS, zOrder, ModalBGColor);
-  fontRenderString(FONT_DEFAULT, centerX, vy1 + SCENE_KEEPOUT, FONT_ALIGN_HCENTER, 0, 0, zOrder, fileSelectorHeading(d), HeaderTextColor);
+  uiDrawRectRounded(gsGlobal, vx1, vy1, vx2, vy2, POPUP_ROUNDRECT_RADIUS, zOrder, uiColors.panel);
+  fontRenderString(FONT_DEFAULT, centerX, vy1 + SCENE_KEEPOUT, FONT_ALIGN_HCENTER, 0, 0, zOrder, fileSelectorHeading(d), uiColors.heading);
 
   if (browsing) {
     char path[120];
@@ -252,7 +252,7 @@ static void fileSelectorDraw(View *v, int zOrder) {
     int width = scaleScaleX(rightX - leftX);
     for (size_t size = strlen(path); fontCalcDimensionsFirstLine(FONT_DEFAULT, path) > width; size--)
       uiTrimPathMiddle(d->currentPath, path, size, NULL);
-    fontRenderInRect(FONT_DEFAULT, leftX, listTop - lineH, rightX, listTop, FONT_ALIGN_HCENTER | FONT_ALIGN_VCENTER, zOrder, path, HeaderTextColor);
+    fontRenderInRect(FONT_DEFAULT, leftX, listTop - lineH, rightX, listTop, FONT_ALIGN_HCENTER | FONT_ALIGN_VCENTER, zOrder, path, uiColors.heading);
   }
 
   if (d->selected < d->scroll)
@@ -269,7 +269,7 @@ static void fileSelectorDraw(View *v, int zOrder) {
 
   int entryY = listTop;
   for (int i = first; i < last; i++) {
-    uint64_t col = (i == d->selected) ? ColorSelected : FontMainColor;
+    uint64_t col = (i == d->selected) ? uiColors.selected : uiColors.text;
     char line[sizeof(d->items[i].name) + 1];
     if (d->items[i].isDir)
       snprintf(line, sizeof(line), "%s/", d->items[i].name);
@@ -279,8 +279,8 @@ static void fileSelectorDraw(View *v, int zOrder) {
     entryY += lineH;
   }
 
-  uiDrawScenePrompt(gsGlobal, 0, zOrder + 2, HeaderTextColor, ICON_TRIANGLE, uiStr(UI_STR_BACK));
-  uiDrawScenePrompt2(gsGlobal, 3, zOrder + 2, HeaderTextColor, ICON_CROSS, ICON_CIRCLE, uiStr(UI_STR_SELECT));
+  uiDrawScenePrompt(gsGlobal, 0, zOrder + 2, uiColors.heading, ICON_TRIANGLE, uiStr(UI_STR_BACK));
+  uiDrawScenePrompt2(gsGlobal, 3, zOrder + 2, uiColors.heading, ICON_CROSS, ICON_CIRCLE, uiStr(UI_STR_SELECT));
 }
 
 static void navigateParent(FileSelectorData *d) {

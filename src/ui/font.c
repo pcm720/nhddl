@@ -12,8 +12,6 @@
 #include <gsKit.h>
 #include <malloc.h>
 #include <stdlib.h>
-#include <sys/fcntl.h>
-#include <unistd.h>
 
 // Atlas and glyph cache layout.
 #define ATLAS_MAX 4
@@ -53,8 +51,6 @@ typedef struct {
   int valid;
   int fontSizePt; // Point size; used by fontUpdateAspectRatio and baseline/line height.
   Atlas *atlases[ATLAS_MAX];
-  void *dataPtr; // TTF file buffer when loaded from file (or pointer to embedded data)
-  int dataOwned; // 1 if dataPtr was allocated by us (file load), 0 if external (e.g. embedded)
 } FontSlot;
 
 static FontSlot font[2];
@@ -161,8 +157,6 @@ static void fontInitSlot(FontSlot *slot) {
   slot->glyphCache = NULL;
   slot->cacheMaxPage = -1;
   slot->fontSizePt = 0;
-  slot->dataPtr = NULL;
-  slot->dataOwned = 0;
   slot->valid = 0;
   for (int i = 0; i < ATLAS_MAX; i++)
     slot->atlases[i] = NULL;
@@ -174,10 +168,6 @@ static void fontDeleteSlot(FontSlot *slot) {
   if (slot->face)
     FT_Done_Face(slot->face);
   slot->face = NULL;
-  if (slot->dataPtr && slot->dataOwned)
-    free(slot->dataPtr);
-  slot->dataPtr = NULL;
-  slot->dataOwned = 0;
   slot->valid = 0;
 }
 
@@ -317,8 +307,6 @@ int fontLoadMemory(const void *data, size_t size, int fontSizePt) {
   //
   // Main font
   //
-  font[0].dataPtr = (void *)data;
-  font[0].dataOwned = 1;
   if (FT_New_Memory_Face(ftLib, (const FT_Byte *)data, (FT_Long)size, 0, &font[0].face) != 0) {
     fontDeleteSlot(&font[0]);
     return FONT_ERROR;
@@ -330,10 +318,9 @@ int fontLoadMemory(const void *data, size_t size, int fontSizePt) {
   //
   // Prompt font
   //
-  font[1].dataPtr = (void *)data;
-  font[1].dataOwned = 1;
   if (FT_New_Memory_Face(ftLib, (const FT_Byte *)data, (FT_Long)size, 0, &font[1].face) != 0) {
     fontDeleteSlot(&font[1]);
+    fontDeleteSlot(&font[0]);
     return FONT_ERROR;
   }
   font[1].valid = 1;
@@ -341,31 +328,6 @@ int fontLoadMemory(const void *data, size_t size, int fontSizePt) {
   // Default Char_Size; fontUpdateAspectRatio() sets correct size from scale module.
   FT_Set_Char_Size(font[0].face, (FT_F26Dot6)(font[0].fontSizePt * 64), (FT_F26Dot6)(font[0].fontSizePt * 64), (FT_UInt)FONT_DPI, (FT_UInt)FONT_DPI);
   return 0;
-}
-
-// Loads a TTF from path into the single slot. fontSizePt: point size (0 = FONT_DEFAULT_SIZE). Returns 0 on success.
-int fontLoadFile(const char *path, int fontSizePt) {
-  int fd = open(path, O_RDONLY, 0666);
-  if (fd < 0)
-    return FONT_ERROR;
-  long sz = lseek(fd, 0, SEEK_END);
-  lseek(fd, 0, SEEK_SET);
-  if (sz <= 0) {
-    close(fd);
-    return FONT_ERROR;
-  }
-  void *buf = malloc((size_t)sz);
-  if (!buf) {
-    close(fd);
-    return FONT_ERROR;
-  }
-  if (read(fd, buf, (size_t)sz) != (ssize_t)sz) {
-    free(buf);
-    close(fd);
-    return FONT_ERROR;
-  }
-  close(fd);
-  return fontLoadMemory(buf, sz, fontSizePt);
 }
 
 // Set glyph size from scale (FT_Set_Char_Size with PAR in DPI). DPI truncated for integer scaling.

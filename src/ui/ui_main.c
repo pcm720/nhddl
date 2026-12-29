@@ -1,5 +1,4 @@
 #include "backends/backends.h"
-#include "config/common.h"
 #include "config/config.h"
 #include "config/nhddl.h"
 #include "devices/pad.h"
@@ -34,7 +33,6 @@ extern uint32_t size_font_ttf;
 #define GIT_VERSION "unknown"
 #endif
 
-#define FONT_PATH_THEME "theme/font.ttf"
 #define OVERLAY_DURATION_FRAMES 120
 
 GSGLOBAL *gsGlobal;
@@ -62,20 +60,8 @@ static void initVMode(GSGLOBAL *gs) {
   scaleApplyVMode(gs, getVMode());
 }
 
-static int buildFontPath(char *buf, size_t size) {
-  const char *root = getNHDDLRoot();
-  if (!root || !root[0] || size == 0)
-    return -1;
-  joinDevicePath(buf, size, root, FONT_PATH_THEME);
-  return buf[0] ? 0 : -1;
-}
-
 static int loadUiFonts(void) {
-  char path[256];
-  int fontLoaded = 0;
-  if (buildFontPath(path, sizeof(path)) == 0 && fontLoadFile(path, 0) == 0)
-    fontLoaded = 1;
-  if (!fontLoaded && fontLoadMemory(font_ttf, (size_t)size_font_ttf, 0) != 0)
+  if (uiLoadThemeFont() != 0 && fontLoadMemory(font_ttf, (size_t)size_font_ttf, 0) != 0)
     return -1;
   fontUpdateAspectRatio();
   return 0;
@@ -111,7 +97,7 @@ static void initGsScreen(GSGLOBAL *gs, int hires) {
   gsKit_set_primalpha(gs, GS_SETREG_ALPHA(0, 1, 0, 1, 0), 0);
   gsKit_set_test(gs, GS_ATEST_ON);
   gsKit_set_test(gs, GS_ZTEST_ON);
-  gsKit_clear(gs, BGColor);
+  gsKit_clear(gs, uiColors.background);
 }
 
 static void invalidateCoverTexture(void) {
@@ -130,6 +116,7 @@ static void releaseUiGsClients(void) {
 static void deinitGsGlobal(void) {
   if (!gsGlobal)
     return;
+  uiFreeThemeBackground(gsGlobal);
   gsKit_vram_clear(gsGlobal);
   if (s_gsHires)
     gsKit_hires_deinit_global(gsGlobal);
@@ -142,6 +129,7 @@ static void deinitGsGlobal(void) {
 static int setupDisplayFromConfig(void) {
   if (!gsGlobal)
     return -1;
+  uiFreeThemeBackground(gsGlobal);
   initVMode(gsGlobal);
   applyGsFramebufferParams(gsGlobal);
   initGsScreen(gsGlobal, s_gsHires);
@@ -150,6 +138,7 @@ static int setupDisplayFromConfig(void) {
   if (loadUiFonts() != 0)
     return -1;
   initViews();
+  uiLoadThemeBackground(gsGlobal);
   return 0;
 }
 
@@ -187,6 +176,7 @@ void uiApplyDisplaySettings(void) {
 
 int uiInit(void) {
   setUiLanguageByCode(getLang());
+  uiInitThemeColors();
 
   dmaKit_init(D_CTRL_RELE_OFF, D_CTRL_MFD_OFF, D_CTRL_STS_UNSPEC, D_CTRL_STD_OFF, D_CTRL_RCYC_8, 1 << DMA_CHANNEL_GIF);
   if (dmaKit_chan_init(DMA_CHANNEL_GIF) != 0) {

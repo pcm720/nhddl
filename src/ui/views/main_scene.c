@@ -279,6 +279,8 @@ static void mainSceneDraw(View *v, int zOrder) {
   View *top = viewStackTop(viewStack);
   int showFooter = top == v || !top->hasFooterPrompts || !top->hasFooterPrompts();
 
+  uiDrawThemeBackground(gsGlobal, zOrder);
+
   if (d->folderMode) {
     if (d->folderView.atDeviceList)
       snprintf(d->lineBuf, sizeof(d->lineBuf), "%s", uiStr(UI_STR_DEVICES));
@@ -292,27 +294,27 @@ static void mainSceneDraw(View *v, int zOrder) {
         snprintf(d->lineBuf, sizeof(d->lineBuf), "/");
     }
     fontRenderInRect(FONT_DEFAULT, LIST_LEFT, HEADER_Y, SCENE_VW - LIST_LEFT, LIST_TOP, FONT_ALIGN_TOP | FONT_ALIGN_LEFT, zOrder, d->lineBuf,
-                     HeaderTextColor);
+                     uiColors.heading);
     if (showFooter) {
-      uiDrawScenePrompt(gsGlobal, 0, zOrder, HeaderTextColor, ICON_SQUARE, uiStr(UI_STR_TITLE_OPTIONS));
-      uiDrawScenePrompt(gsGlobal, 1, zOrder, HeaderTextColor, ICON_TRIANGLE, uiStr(UI_STR_UP));
-      uiDrawScenePrompt(gsGlobal, 2, zOrder, HeaderTextColor, ICON_START, uiStr(UI_STR_MENU));
-      uiDrawScenePrompt2(gsGlobal, 3, zOrder, HeaderTextColor, ICON_CROSS, ICON_CIRCLE, uiStr(UI_STR_SELECT));
+      uiDrawScenePrompt(gsGlobal, 0, zOrder, uiColors.heading, ICON_SQUARE, uiStr(UI_STR_TITLE_OPTIONS));
+      uiDrawScenePrompt(gsGlobal, 1, zOrder, uiColors.heading, ICON_TRIANGLE, uiStr(UI_STR_UP));
+      uiDrawScenePrompt(gsGlobal, 2, zOrder, uiColors.heading, ICON_START, uiStr(UI_STR_MENU));
+      uiDrawScenePrompt2(gsGlobal, 3, zOrder, uiColors.heading, ICON_CROSS, ICON_CIRCLE, uiStr(UI_STR_SELECT));
     }
   } else {
     fontRenderInRect(FONT_DEFAULT, 0, HEADER_Y, SCENE_VW, LIST_TOP, FONT_ALIGN_TOP | FONT_ALIGN_HCENTER, zOrder, uiStr(UI_STR_TITLE_LIST),
-                     HeaderTextColor);
+                     uiColors.heading);
     if (showFooter) {
-      uiDrawScenePrompt(gsGlobal, 0, zOrder, HeaderTextColor, ICON_TRIANGLE, uiStr(UI_STR_TITLE_OPTIONS));
-      uiDrawScenePrompt(gsGlobal, 1, zOrder, HeaderTextColor, ICON_SELECT, uiStr(UI_STR_VIEW));
-      uiDrawScenePrompt(gsGlobal, 2, zOrder, HeaderTextColor, ICON_START, uiStr(UI_STR_MENU));
-      uiDrawScenePrompt2(gsGlobal, 3, zOrder, HeaderTextColor, ICON_CROSS, ICON_CIRCLE, uiStr(UI_STR_LAUNCH));
+      uiDrawScenePrompt(gsGlobal, 0, zOrder, uiColors.heading, ICON_TRIANGLE, uiStr(UI_STR_TITLE_OPTIONS));
+      uiDrawScenePrompt(gsGlobal, 1, zOrder, uiColors.heading, ICON_SELECT, uiStr(UI_STR_VIEW));
+      uiDrawScenePrompt(gsGlobal, 2, zOrder, uiColors.heading, ICON_START, uiStr(UI_STR_MENU));
+      uiDrawScenePrompt2(gsGlobal, 3, zOrder, uiColors.heading, ICON_CROSS, ICON_CIRCLE, uiStr(UI_STR_LAUNCH));
     }
   }
 
   if (ctx->listUpdating) {
     fontRenderInRect(FONT_DEFAULT, 0, LIST_TOP, SCENE_VW, SCENE_CONTENT_BOTTOM, FONT_ALIGN_CENTER, zOrder, uiStr(UI_STR_UPDATING_DEVICES),
-                     FontMainColor);
+                     uiColors.text);
     return;
   }
 
@@ -320,12 +322,12 @@ static void mainSceneDraw(View *v, int zOrder) {
   if (count > 0 && d->selectedIndex >= 0 && d->selectedIndex < count) {
     char posBuf[16];
     snprintf(posBuf, sizeof(posBuf), "%d/%d", d->selectedIndex + 1, count);
-    fontRenderInRect(FONT_DEFAULT, 0, HEADER_Y, SCENE_VW - LIST_LEFT, LIST_TOP, FONT_ALIGN_TOP | FONT_ALIGN_RIGHT, zOrder, posBuf, HeaderTextColor);
+    fontRenderInRect(FONT_DEFAULT, 0, HEADER_Y, SCENE_VW - LIST_LEFT, LIST_TOP, FONT_ALIGN_TOP | FONT_ALIGN_RIGHT, zOrder, posBuf, uiColors.heading);
   }
 
   Target *cur = ctx->selectedTitle;
   if (count == 0) {
-    fontRenderInRect(FONT_DEFAULT, 0, 0, SCENE_VW, SCENE_CONTENT_BOTTOM, FONT_ALIGN_CENTER, zOrder, uiStr(UI_STR_NO_TITLES), FontMainColor);
+    fontRenderInRect(FONT_DEFAULT, 0, 0, SCENE_VW, SCENE_CONTENT_BOTTOM, FONT_ALIGN_CENTER, zOrder, uiStr(UI_STR_NO_TITLES), uiColors.text);
     return;
   }
 
@@ -338,7 +340,7 @@ static void mainSceneDraw(View *v, int zOrder) {
       coverTop = COVER_TOP + COVER_H / 2 - coverH / 2;
     }
     uiDrawTextureInVirtualRect(gsGlobal, coverLeft - COVER_BORDER_MARGIN, coverTop - COVER_BORDER_MARGIN, coverW + COVER_BORDER_MARGIN * 2,
-                               coverH + COVER_BORDER_MARGIN * 2, NULL, zOrder, FontMainColor, 0);
+                               coverH + COVER_BORDER_MARGIN * 2, NULL, zOrder, uiColors.text, 0);
 
     if (cur != d->coverTarget && d->coverDebounceFramesLeft <= 0)
       d->coverDebounceFramesLeft = COVER_DEBOUNCE_FRAMES;
@@ -352,26 +354,26 @@ static void mainSceneDraw(View *v, int zOrder) {
     int coverLoading = (workerGetState() == WorkerState_Running && workerGetJobType() == WorkerJob_LoadCover);
     if (d->coverTexture && d->coverTarget == cur && d->coverTexture->Width > 0 && !coverLoading) {
       gsKit_TexManager_bind(gsGlobal, d->coverTexture);
-      uiDrawTextureInVirtualRect(gsGlobal, coverLeft, coverTop, coverW, coverH, d->coverTexture, zOrder + 1, FontMainColor, 1);
+      uiDrawTextureInVirtualRect(gsGlobal, coverLeft, coverTop, coverW, coverH, d->coverTexture, zOrder + 1, DefaultText, 1);
     } else {
       // Blank slot while debouncing/loading
-      uiDrawTextureInVirtualRect(gsGlobal, coverLeft, coverTop, coverW, coverH, NULL, zOrder + 1, BGColor, 0);
+      uiDrawTextureInVirtualRect(gsGlobal, coverLeft, coverTop, coverW, coverH, NULL, zOrder + 1, uiColors.background, 0);
       int coverFailed = (d->coverTarget == cur && d->coverTexture && d->coverTexture->Width == 0 && !coverLoading);
       if (coverFailed)
         fontRenderInRect(FONT_DEFAULT, coverLeft, coverTop, coverLeft + coverW, coverTop + coverH, FONT_ALIGN_CENTER, zOrder + 1,
-                         uiStr(UI_STR_NO_COVER), FontMainColor);
+                         uiStr(UI_STR_NO_COVER), uiColors.text);
     }
     if (cur->id)
-      fontRenderInRect(FONT_DEFAULT, coverLeft, (coverTop + coverH), (coverLeft + coverW), 0, FONT_ALIGN_CENTER, zOrder, cur->id, HeaderTextColor);
+      fontRenderInRect(FONT_DEFAULT, coverLeft, (coverTop + coverH), (coverLeft + coverW), 0, FONT_ALIGN_CENTER, zOrder, cur->id, uiColors.heading);
     if (cur->device && cur->device->type) {
       if (getBackendDeviceCountByType(cur->device->type) > 1)
         snprintf(d->lineBuf, sizeof(d->lineBuf), "%s %d", getDeviceString(cur->device->type), cur->device->index);
       else
         strncpy(d->lineBuf, getDeviceString(cur->device->type), sizeof(d->lineBuf));
       fontRenderInRect(FONT_DEFAULT, coverLeft, (coverTop + coverH + fontGetLineHeight(FONT_DEFAULT) + 2), (coverLeft + coverW), 0, FONT_ALIGN_CENTER,
-                       zOrder, d->lineBuf, HeaderTextColor);
+                       zOrder, d->lineBuf, uiColors.heading);
       fontRenderInRect(FONT_DEFAULT, coverLeft, (coverTop + coverH + fontGetLineHeight(FONT_DEFAULT) * 2 + 2), (coverLeft + coverW), 0,
-                       FONT_ALIGN_CENTER, zOrder, getISOFormat(cur->flags), HeaderTextColor);
+                       FONT_ALIGN_CENTER, zOrder, getISOFormat(cur->flags), uiColors.heading);
     }
   }
 
@@ -386,7 +388,7 @@ static void mainSceneDraw(View *v, int zOrder) {
     if (idx >= count)
       break;
     int y = LIST_TOP + i * s_lineHeight;
-    uint64_t col = (idx == d->selectedIndex) ? ColorSelected : FontMainColor;
+    uint64_t col = (idx == d->selectedIndex) ? uiColors.selected : uiColors.text;
     const char *name = uiStr(UI_STR_NO_NAME);
     char folderLabel[FOLDER_VIEW_NAME_MAX + 2];
     if (d->folderMode) {

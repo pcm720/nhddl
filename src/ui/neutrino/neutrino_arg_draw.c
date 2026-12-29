@@ -128,13 +128,13 @@ void neutrinoArgEditorDraw(NeutrinoArgEditor *ed, GSGLOBAL *gs, int zOrder, int 
   int rawKeyW = rawKeyColumnWidth(ed);
   int y = vy1;
   for (int i = ed->scroll; i < ed->rowCount && i < ed->scroll + visibleRows; i++) {
-    uint64_t col = (i == ed->cursor) ? ColorSelected : FontMainColor;
+    uint64_t col = (i == ed->cursor) ? uiColors.selected : uiColors.text;
     unsigned char k = ed->rowKind[i];
     unsigned char s = ed->rowSub[i];
 
     if (k == RK_SECTION) {
       fontRenderInRect(FONT_DEFAULT, leftX, y, rightX, y + lineH, FONT_ALIGN_LEFT | FONT_ALIGN_VCENTER, zOrder, sectionTitle((int)s),
-                       HeaderTextColor);
+                       uiColors.heading);
     } else if (k == RK_GC) {
       int on = (ed->gcState & NEUTRINO_GC_OPTIONS[s].bit) ? 1 : 0;
       uiDrawChoiceRow(gs, leftX, rightX, y, lineH, zOrder, col, on, gcLabel((int)s));
@@ -157,20 +157,20 @@ void neutrinoArgEditorDraw(NeutrinoArgEditor *ed, GSGLOBAL *gs, int zOrder, int 
       uiDrawChoiceRow(gs, leftX, rightX, y, lineH, zOrder, col, ed->dbcOn, neutrinoStr(UI_N_STR_FLAG_DBC));
     } else if (k == RK_MENU_GC) {
       fontRenderInRect(FONT_DEFAULT, leftX, y, rightX, y + lineH, FONT_ALIGN_LEFT | FONT_ALIGN_VCENTER, zOrder, neutrinoStr(UI_N_STR_MENU_GC), col);
-      fontRenderInRect(FONT_DEFAULT, leftX, y, rightX, y + lineH, FONT_ALIGN_RIGHT | FONT_ALIGN_VCENTER, zOrder, ">", HeaderTextColor);
+      fontRenderInRect(FONT_DEFAULT, leftX, y, rightX, y + lineH, FONT_ALIGN_RIGHT | FONT_ALIGN_VCENTER, zOrder, ">", uiColors.heading);
     } else if (k == RK_MENU_GSM) {
       fontRenderInRect(FONT_DEFAULT, leftX, y, rightX, y + lineH, FONT_ALIGN_LEFT | FONT_ALIGN_VCENTER, zOrder, neutrinoStr(UI_N_STR_MENU_GSM), col);
-      fontRenderInRect(FONT_DEFAULT, leftX, y, rightX, y + lineH, FONT_ALIGN_RIGHT | FONT_ALIGN_VCENTER, zOrder, ">", HeaderTextColor);
+      fontRenderInRect(FONT_DEFAULT, leftX, y, rightX, y + lineH, FONT_ALIGN_RIGHT | FONT_ALIGN_VCENTER, zOrder, ">", uiColors.heading);
     } else if (k == RK_MENU_PATHS) {
       fontRenderInRect(FONT_DEFAULT, leftX, y, rightX, y + lineH, FONT_ALIGN_LEFT | FONT_ALIGN_VCENTER, zOrder, neutrinoStr(UI_N_STR_MENU_PATHS),
                        col);
-      fontRenderInRect(FONT_DEFAULT, leftX, y, rightX, y + lineH, FONT_ALIGN_RIGHT | FONT_ALIGN_VCENTER, zOrder, ">", HeaderTextColor);
+      fontRenderInRect(FONT_DEFAULT, leftX, y, rightX, y + lineH, FONT_ALIGN_RIGHT | FONT_ALIGN_VCENTER, zOrder, ">", uiColors.heading);
     } else if (k == RK_MENU_RAW) {
       fontRenderInRect(FONT_DEFAULT, leftX, y, rightX, y + lineH, FONT_ALIGN_LEFT | FONT_ALIGN_VCENTER, zOrder, neutrinoStr(UI_N_STR_MENU_RAW), col);
-      fontRenderInRect(FONT_DEFAULT, leftX, y, rightX, y + lineH, FONT_ALIGN_RIGHT | FONT_ALIGN_VCENTER, zOrder, ">", HeaderTextColor);
+      fontRenderInRect(FONT_DEFAULT, leftX, y, rightX, y + lineH, FONT_ALIGN_RIGHT | FONT_ALIGN_VCENTER, zOrder, ">", uiColors.heading);
     } else if (k == RK_RAW_NONE) {
       fontRenderInRect(FONT_DEFAULT, leftX + UI_SEL_LABEL_INDENT, y, rightX, y + lineH, FONT_ALIGN_LEFT | FONT_ALIGN_VCENTER, zOrder,
-                       neutrinoStr(UI_N_STR_NO_ADDITIONAL_ARGS), FontMainColor);
+                       neutrinoStr(UI_N_STR_NO_ADDITIONAL_ARGS), uiColors.text);
     } else if (k == RK_RAW_ARG && (int)s >= 0 && (int)s < ed->rawArgCount) {
       Argument *ra = ed->rawArgs[(int)s];
       if (ra) {

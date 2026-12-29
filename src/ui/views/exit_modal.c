@@ -16,11 +16,11 @@ static void exitModalDraw(View *v, int zOrder) {
   int centerX = SCENE_VW / 2;
   int centerY = SCENE_VH / 2;
   // Background
-  gsKit_prim_sprite(gsGlobal, 0.0f, 0.0f, (float)gsGlobal->Width, (float)gsGlobal->Height, zOrder, BGColor);
+  gsKit_prim_sprite(gsGlobal, 0.0f, 0.0f, (float)gsGlobal->Width, (float)gsGlobal->Height, zOrder, uiColors.background);
   // Scene content
-  fontRenderString(FONT_DEFAULT, centerX, centerY, FONT_ALIGN_CENTER, 0, 0, zOrder + 1, uiStr(UI_STR_EXIT_CONFIRM), HeaderTextColor);
-  uiDrawScenePrompt(gsGlobal, 0, zOrder + 1, HeaderTextColor, ICON_TRIANGLE, uiStr(UI_STR_NO));
-  uiDrawScenePrompt2(gsGlobal, 3, zOrder + 1, HeaderTextColor, ICON_CROSS, ICON_CIRCLE, uiStr(UI_STR_YES));
+  fontRenderString(FONT_DEFAULT, centerX, centerY, FONT_ALIGN_CENTER, 0, 0, zOrder + 1, uiStr(UI_STR_EXIT_CONFIRM), uiColors.heading);
+  uiDrawScenePrompt(gsGlobal, 0, zOrder + 1, uiColors.heading, ICON_TRIANGLE, uiStr(UI_STR_NO));
+  uiDrawScenePrompt2(gsGlobal, 3, zOrder + 1, uiColors.heading, ICON_CROSS, ICON_CIRCLE, uiStr(UI_STR_YES));
 }
 
 static ViewResult exitModalOnInput(View *v, int padInput) {

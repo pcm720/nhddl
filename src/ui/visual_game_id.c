@@ -61,7 +61,7 @@ void uiDrawVisualGameID(GSGLOBAL *gs, const char *gameID, int z) {
 static void renderGameID(GSGLOBAL *gs, const char *gameID, int deinitGSGlobal) {
   int z = 1;
   for (int frame = 0; frame < VGI_FLASH_FRAMES; frame++) {
-    gsKit_clear(gs, GS_SETREG_RGBA(0x00, 0x00, 0x00, 0x80));
+    gsKit_clear(gs, DefaultBlack);
     uiDrawVisualGameID(gs, gameID, z);
 
     if (gs->Mode == GS_MODE_DTV_720P) {

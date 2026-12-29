@@ -25,9 +25,6 @@
 void fontInit(void *gs);
 void fontEnd(void);
 
-// Load from file. fontSizePt: point size (0 = FONT_DEFAULT_SIZE). Returns 0 on success, FONT_ERROR on failure.
-int fontLoadFile(const char *path, int fontSizePt);
-
 // Load from memory (e.g. embedded font). Caller keeps ownership of data; it must remain valid until fontEnd or next load.
 // Returns 0 on success, FONT_ERROR on failure.
 int fontLoadMemory(const void *data, size_t size, int fontSizePt);

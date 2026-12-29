@@ -2,18 +2,33 @@
 #ifndef _UI_UI_SHARED_H_
 #define _UI_UI_SHARED_H_
 
+#include "config/theme.h"
 #include "ui/ui_context.h"
 #include <gsKit.h>
 
-static const uint64_t ColorBlack = GS_SETREG_RGBA(0x00, 0x00, 0x00, 0x80);
-static const uint64_t ColorSelected = GS_SETREG_RGBA(0x00, 0x72, 0xA0, 0x80);
-static const uint64_t ColorGrey = GS_SETREG_RGBA(0x80, 0x80, 0x80, 0x80);
+typedef struct {
+  uint64_t background;
+  uint64_t panel;
+  uint64_t text;
+  uint64_t heading;
+  uint64_t selected;
+  uint64_t dim;
+} UIColors;
 
-static const uint64_t FontMainColor = ColorGrey;
-static const uint64_t BGColor = ColorBlack;
-static const uint64_t HeaderTextColor = GS_SETREG_RGBA(0x50, 0x50, 0x50, 0x80);
-static const uint64_t ModalBGColor = GS_SETREG_RGBA(0x10, 0x10, 0x10, 0x80);
-static const uint64_t DimColor = GS_SETREG_RGBA(0, 0, 0, 0x40);
+#define UI_THEME_COLOR(rgb, alpha) GS_SETREG_RGBA(((rgb) >> 16) & 0xFF, ((rgb) >> 8) & 0xFF, (rgb) & 0xFF, (alpha))
+
+static const uint64_t DefaultBlack = UI_THEME_COLOR(THEME_FIXED_BLACK, 0x80);
+static const uint64_t DefaultText = UI_THEME_COLOR(THEME_DEFAULT_TEXT, 0x80);
+static const uint64_t DefaultHeading = UI_THEME_COLOR(THEME_DEFAULT_HEADING, 0x80);
+
+extern UIColors uiColors;
+void uiInitThemeColors(void);
+void uiLoadThemeAssets(void);
+void uiFreeThemeAssets(void);
+int uiLoadThemeFont(void);
+void uiLoadThemeBackground(GSGLOBAL *gs);
+void uiFreeThemeBackground(GSGLOBAL *gs);
+void uiDrawThemeBackground(GSGLOBAL *gs, int z);
 
 struct ViewStack;
 

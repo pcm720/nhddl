@@ -175,11 +175,11 @@ static void mainMenuDraw(int zOrder) {
   const int vx2 = POPUP_X + POPUP_W, vy2 = vy1 + POPUP_H;
   const int centerX = (vx1 + vx2) / 2;
 
-  uiDrawRectRounded(gsGlobal, vx1, vy1, vx2, vy2, POPUP_ROUNDRECT_RADIUS, zOrder, ModalBGColor);
-  fontRenderString(FONT_DEFAULT, centerX, vy1 + SCENE_KEEPOUT, FONT_ALIGN_HCENTER, 0, 0, zOrder, uiStr(UI_STR_MAIN_MENU), HeaderTextColor);
+  uiDrawRectRounded(gsGlobal, vx1, vy1, vx2, vy2, POPUP_ROUNDRECT_RADIUS, zOrder, uiColors.panel);
+  fontRenderString(FONT_DEFAULT, centerX, vy1 + SCENE_KEEPOUT, FONT_ALIGN_HCENTER, 0, 0, zOrder, uiStr(UI_STR_MAIN_MENU), uiColors.heading);
   int optionY = vy1 + SCENE_KEEPOUT + SCENE_ROW_SIZE * 1.5;
   for (int i = 0; i < ENTRY_COUNT; i++) {
-    uint64_t col = (i == s_menuSelection) ? ColorSelected : FontMainColor;
+    uint64_t col = (i == s_menuSelection) ? uiColors.selected : uiColors.text;
     fontRenderString(FONT_DEFAULT, centerX, optionY, FONT_ALIGN_HCENTER, 0, 0, zOrder, mainMenuEntry(i), col);
     optionY += SCENE_ROW_SIZE;
   }
@@ -626,7 +626,7 @@ static void menuDraw(View *v, int zOrder) {
   PopupListDesc desc = menuPopupDesc(v);
   popupListDraw(&desc, zOrder);
   if (isNeutrinoPathSelected() && viewStackTop(viewStack) == v)
-    uiDrawScenePrompt(gsGlobal, 3, zOrder + 2, HeaderTextColor, ICON_SQUARE, uiStr(UI_STR_CLEAR));
+    uiDrawScenePrompt(gsGlobal, 3, zOrder + 2, uiColors.heading, ICON_SQUARE, uiStr(UI_STR_CLEAR));
 }
 
 static ViewResult menuOnInput(View *v, int padInput) {

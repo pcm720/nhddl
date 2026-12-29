@@ -5,12 +5,14 @@
 #include "config/config.h"
 #include "config/netconfig.h"
 #include "config/nhddl.h"
+#include "config/theme.h"
 #include "devices/devices.h"
 #include "devices/hdd.h"
 #include "devices/utils.h"
 #include "dprintf.h"
 #include "forwarder.h"
 #include "neutrino/neutrino.h"
+#include "ui/ui_shared.h"
 #include <ctype.h>
 #include <debug.h>
 #include <dirent.h>
@@ -61,6 +63,9 @@ int main(int argc, char *argv[]) {
     goto fail;
   }
 
+  // Read the theme while the boot device is still available.
+  loadThemeConfig();
+  uiLoadThemeAssets();
   DPRINTF("main: initializing root device\n");
   res = initRootDevice(argv[0]);
   if (res == -ENXIO) {
@@ -70,13 +75,17 @@ int main(int argc, char *argv[]) {
   // If root was only found after probe, load CNFs now.
   if (!res && !configLoaded && getNHDDLRawRoot()[0] != '\0')
     loadLauncherConfigs();
+  loadThemeConfig();
+  uiLoadThemeAssets();
   DPRINTF("main: starting UI\n");
   uiMain();
+  uiFreeThemeAssets();
   cleanupRootMount();
   cleanupAllBackends(NULL);
   return 0;
 
 fail:
+  uiFreeThemeAssets();
   cleanupRootMount();
   cleanupAllBackends(NULL);
   sleep(10);

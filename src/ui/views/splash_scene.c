@@ -61,10 +61,10 @@ static void splashDraw(View *v, int zOrder) {
     int w = s_splashTexture->Width;
     int h = s_splashTexture->Height;
     int leftV = centerVX - w / 2;
-    uiDrawTextureInVirtualRect(gsGlobal, leftV, logoTopVY, w, h, s_splashTexture, zOrder, HeaderTextColor, 0);
+    uiDrawTextureInVirtualRect(gsGlobal, leftV, logoTopVY, w, h, s_splashTexture, zOrder, DefaultHeading, 0);
     if (u && u->version) {
       snprintf(u->lineBuf, sizeof(u->lineBuf), "%s", u->version);
-      fontRenderString(FONT_DEFAULT, centerVX, logoTopVY + h + 10, FONT_ALIGN_HCENTER, 0, 0, zOrder, u->lineBuf, HeaderTextColor);
+      fontRenderString(FONT_DEFAULT, centerVX, logoTopVY + h + 10, FONT_ALIGN_HCENTER, 0, 0, zOrder, u->lineBuf, DefaultHeading);
     }
   }
   if (s_vgiFramesLeft > 0) {
@@ -89,6 +89,7 @@ struct View *splashGetView(void) {
   s_view = (View){
       .type = ViewType_Scene,
       .userdata = NULL,
+      .backgroundColor = &DefaultBlack,
       .onEnter = splashOnEnter,
       .onLeave = splashOnLeave,
       .draw = splashDraw,

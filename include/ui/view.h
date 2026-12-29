@@ -30,6 +30,7 @@ struct ViewStack;
 typedef struct View {
   ViewType type;
   void *userdata;
+  const uint64_t *backgroundColor;
 
   void (*onEnter)(struct View *v);
   void (*onLeave)(struct View *v);

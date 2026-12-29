@@ -35,6 +35,7 @@ set(SOURCES
     src/ui/icons.c
     src/ui/popup_list.c
     src/ui/strings.c
+    src/ui/theme.c
 
     # UI worker thread
     src/ui/worker/worker.c

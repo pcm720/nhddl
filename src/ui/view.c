@@ -75,7 +75,8 @@ int viewStackRunFrame(struct ViewStack *stack) {
     return 1;
 
   View *top = viewStackTop(stack);
-  gsKit_clear(stack->gs, BGColor);
+  uint64_t background = top->backgroundColor ? *top->backgroundColor : uiColors.background;
+  gsKit_clear(stack->gs, background);
 
   // Draw all views from bottom to top. PS2 depth test is GREATER (larger Z = in front).
   // Depth buffer is cleared to 0, so we use Z starting at 1 so first draw passes (1 > 0).
@@ -88,11 +89,11 @@ int viewStackRunFrame(struct ViewStack *stack) {
     int w = stack->gs->Width;
     int h = stack->gs->Height;
     int underlayZ = 1;
-    gsKit_prim_sprite(stack->gs, 0.0f, 0.0f, (float)w, (float)h, underlayZ, DimColor);
+    gsKit_prim_sprite(stack->gs, 0.0f, 0.0f, (float)w, (float)h, underlayZ, uiColors.dim);
   }
   // Full-screen scene: draw BG in native coords first so it fully covers underlays
   if (top->type == ViewType_Scene) {
-    gsKit_prim_sprite(stack->gs, 0.0f, 0.0f, (float)stack->gs->Width, (float)stack->gs->Height, stack->count, BGColor);
+    gsKit_prim_sprite(stack->gs, 0.0f, 0.0f, (float)stack->gs->Width, (float)stack->gs->Height, stack->count, background);
   }
   // Top view at highest Z (front)
   if (top->draw)
