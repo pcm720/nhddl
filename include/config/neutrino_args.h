@@ -15,14 +15,13 @@ int loadGlobalNeutrinoArguments(ArgumentList *result, struct BackendDevice *devi
 // Expects result to be an initialized/empty list; overwrites its contents. On error, result may be invalid.
 int loadTitleNeutrinoArguments(ArgumentList *result, Target *target);
 
-// Saves title Neutrino arguments to title-specific config file
-// Accepts only the title list; writes every argument in the list to the title .cnf.
+// Saves title Neutrino arguments to the title .cnf. Returns 0 on success or a negative error.
 int saveTitleNeutrinoArguments(Target *target, ArgumentList *title_list);
 
-// Writes only arguments that differ from global.cnf (per-title overrides). Empty file if merged matches global.
+// Writes only arguments that differ from global.cnf. Same return value as saveTitleNeutrinoArguments.
 int saveTitleNeutrinoArgumentsDelta(Target *target, ArgumentList *merged, ArgumentList *global_baseline);
 
-// Saves global Neutrino arguments to global.cnf on device.
+// Saves global Neutrino arguments to global.cnf on device. Returns 0 on success or a negative error.
 int saveGlobalNeutrinoArguments(struct BackendDevice *device, ArgumentList *options);
 
 // Merges global and per-title Neutrino arguments for display or launch.

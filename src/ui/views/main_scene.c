@@ -583,13 +583,11 @@ void uiTestLaunchWithTitleArgs(Target *t, ArgumentList *effectiveMerged) {
   }
 }
 
-void uiTestLaunchWithInMemoryGlobalArgs(ArgumentList *globalArgsInMemory) {
-  UiContext *ctx = uiGetContext();
+void uiTestLaunchWithInMemoryGlobalArgs(Target *t, ArgumentList *globalArgsInMemory) {
   if (!globalArgsInMemory) {
     showOSD(uiStr(UI_STR_NO_CONFIGURATION), OVERLAY_DURATION_FRAMES);
     return;
   }
-  Target *t = ctx->selectedTitle;
   if (!t) {
     showOSD(uiStr(UI_STR_NO_TITLE_SELECTED), OVERLAY_DURATION_FRAMES);
     return;

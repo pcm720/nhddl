@@ -38,7 +38,7 @@ struct View *titleOptionsGetView(void);
 
 #define POPUP_W 280
 #define POPUP_X (SCENE_VW - POPUP_W) / 2
-#define ENTRY_COUNT 2
+#define ENTRY_COUNT 3
 static int s_menuSelection = 0;
 
 static Target *selectorSelectedTitle(View *v) {
@@ -290,44 +290,35 @@ static ViewResult leaveTitleOptionsToList(void) {
 
 static ViewResult titleOptionsOnInput(View *v, int padInput) {
   TitleOptionsSceneData *d = (TitleOptionsSceneData *)v->userdata;
-  if (d->isGlobal) {
-    if (!d->target->device)
-      return leaveTitleOptionsToList();
-    if ((padInput & PAD_START) && neutrinoArgEditorOnTitleHub(&d->neutrinoEditor))
-      return leaveTitleOptionsToList();
-    if ((padInput & PAD_TRIANGLE) && neutrinoArgEditorOnTitleHub(&d->neutrinoEditor)) {
-      if (d->neutrinoDirty) {
-        neutrinoArgEditorApplyToList(&d->neutrinoEditor);
-        saveGlobalNeutrinoArguments(d->target->device, &d->argList);
-        showOSD(uiStr(UI_STR_GLOBAL_NEUTRINO_SAVED), 120);
-        d->neutrinoDirty = 0;
-      }
-      return leaveTitleOptionsToList();
-    }
-    if ((padInput & PAD_SQUARE) && neutrinoArgEditorOnTitleHub(&d->neutrinoEditor)) {
-      neutrinoArgEditorApplyToList(&d->neutrinoEditor);
-      uiTestLaunchWithInMemoryGlobalArgs(&d->argList);
-      return ViewResult_Continue;
-    }
-    return neutrinoArgEditorOnInput(&d->neutrinoEditor, padInput);
-  }
-
   Target *t = d->target;
-  if (!t)
+  if (!t || (d->isGlobal && !t->device))
     return leaveTitleOptionsToList();
-  if ((padInput & PAD_START) && neutrinoArgEditorOnTitleHub(&d->neutrinoEditor))
+  if (!neutrinoArgEditorOnTitleHub(&d->neutrinoEditor))
+    return neutrinoArgEditorOnInput(&d->neutrinoEditor, padInput);
+
+  if (padInput & PAD_START)
     return leaveTitleOptionsToList();
-  if ((padInput & PAD_TRIANGLE) && neutrinoArgEditorOnTitleHub(&d->neutrinoEditor)) {
+  if (padInput & PAD_TRIANGLE) {
     if (d->neutrinoDirty) {
       neutrinoArgEditorApplyToList(&d->neutrinoEditor);
-      saveTitleNeutrinoArgumentsDelta(t, &d->argList, &d->globalBaseline);
+      int ret = d->isGlobal ? saveGlobalNeutrinoArguments(t->device, &d->argList)
+                           : saveTitleNeutrinoArgumentsDelta(t, &d->argList, &d->globalBaseline);
+      if (ret != 0) {
+        showOSD(uiStr(UI_STR_FAILED_SAVE_CONFIG), 120);
+        return ViewResult_Continue;
+      }
+      if (d->isGlobal)
+        showOSD(uiStr(UI_STR_GLOBAL_NEUTRINO_SAVED), 120);
       d->neutrinoDirty = 0;
     }
     return leaveTitleOptionsToList();
   }
-  if ((padInput & PAD_SQUARE) && neutrinoArgEditorOnTitleHub(&d->neutrinoEditor)) {
+  if (padInput & PAD_SQUARE) {
     neutrinoArgEditorApplyToList(&d->neutrinoEditor);
-    uiTestLaunchWithTitleArgs(t, &d->argList);
+    if (d->isGlobal)
+      uiTestLaunchWithInMemoryGlobalArgs(t, &d->argList);
+    else
+      uiTestLaunchWithTitleArgs(t, &d->argList);
     return ViewResult_Continue;
   }
   return neutrinoArgEditorOnInput(&d->neutrinoEditor, padInput);

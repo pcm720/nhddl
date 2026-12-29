@@ -44,7 +44,7 @@ void mainSceneRebuildFromBackends(MainSceneData *d);
 // Test launch with an in-memory merged global+title effective list.
 void uiTestLaunchWithTitleArgs(Target *t, ArgumentList *effectiveMerged);
 
-// Launch currently selected title with in-memory global Neutrino args.
-void uiTestLaunchWithInMemoryGlobalArgs(ArgumentList *globalArgsInMemory);
+// Test launch the editor's title with in-memory global Neutrino args.
+void uiTestLaunchWithInMemoryGlobalArgs(Target *t, ArgumentList *globalArgsInMemory);
 
 #endif

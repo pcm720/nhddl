@@ -329,7 +329,8 @@ Arguments stored in `nhddl/global.cnf` are applied to every ISO by default.
 
 #### ISO-specific files
 
-Arguments stored in `nhddl/title/<ISO name>.cnf` are applied to every ISO that starts with `<ISO name>`.
+NHDDL loads `nhddl/title/<ISO name>.cnf` using the filename with its final extension removed.  
+For example, `SLUS_123.45.Example.iso` uses `nhddl/title/SLUS_123.45.Example.cnf`, and `Example.iso` uses `nhddl/title/Example.cnf`.  For HDL titles, just the title name is used as the ISO-specific cnfig.
 
 NHDDL can create this file automatically when options are saved from the UI.  
 Known path arguments are stored relative to device mountpoint (e.g. `/VMC/vmc1.bin`, not `usb:/VMC/vmc1.bin`).

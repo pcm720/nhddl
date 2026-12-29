@@ -90,7 +90,7 @@ static const char *const ui_str_en[UI_STR_COUNT] = {
     "Global Neutrino options",
     "Global Neutrino configuration",
     "Global options",
-    "Global Neutrino saved",
+    "Global Neutrino options saved",
 
     "Neutrino path updated",
     "Rescan busy",
