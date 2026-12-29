@@ -214,7 +214,9 @@ See [this file](examples/nhddl.cnf) for a list of all supported launcher options
 ## Configuration files
 
 All NHDDL CNFs use one option per line as `name=value` or `name` (no leading `-`).  
-Lines starting with `#` are comments; `#name=value` or `# name=value` marks a disabled entry.  
+Use a separate line starting with `#` for comments. `#name=value` or `# name=value` marks a disabled entry.
+A `#` inside a value is literal. Move any existing inline comments to their own lines.
+
 When launching Neutrino, NHDDL prepends `-` to each enabled argument for the ELF argv.
 
 Launcher CNFs are read from the launch directory while the boot device is still available (before IOP reboot) whenever CWD can be derived from `argv[0]`.
@@ -307,8 +309,10 @@ Example of a valid argument file:
 
 ```
 gc=03
-mc0=/memcard0.bin # known path args: device-relative; mountpoint added at launch/UI
-#mc1=/VMC/memcard1.bin # this argument is disabled
+# Known arguments use device-relative paths. The mountpoint is automatically added at launch
+mc0=/memcard0.bin
+# Disabled memory card option
+#mc1=/VMC/memcard1.bin
 dbc
 logo
 dev9=share

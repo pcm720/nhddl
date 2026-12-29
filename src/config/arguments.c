@@ -218,7 +218,6 @@ static int parseConfigFile(ArgumentList *result, struct BackendDevice *device, F
     if (value) {
       *value++ = '\0';
       value = skip_space(value);
-      value[strcspn(value, "#\r\n")] = '\0';
       trim_trailing(value);
     } else {
       value = (char *)"";

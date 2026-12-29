@@ -1,9 +1,15 @@
-#video=480i # supported: 480i, 576i, 480p, 576p, 720p
-#widescreen # anamorphic 16:9 UI (forced on for 720p)
-#folder_view # start in folder browse mode
-#autolaunch=5 # seconds; 0 or omit = off
-#probe_delay=5 # seconds before probing devices; 0 or omit = off
-#lang=en # NHDDL UI language
+# Supported video modes: 480i, 576i, 480p, 576p, 720p
+#video=480i
+# Anamorphic 16:9 UI (forced on for 720p)
+#widescreen
+# Start in folder browse mode
+#folder_view
+# Autolaunch delay in seconds. Zero or omitted disables it.
+#autolaunch=5
+# Seconds to wait for devices. Zero or omitted uses the default (10 s).
+#probe_delay=5
+# NHDDL UI language
+#lang=en
 # Supported devices: ata, mx4sio, udpfs, usb, ilink, mmce, hdl, smb, nfs, dvr
 # Multiple devices are supported via multiple device options
 # SMB and NFS cannot be enabled together, but UDPFS may be combined with either

@@ -52,7 +52,7 @@ void mergeArgumentLists(ArgumentList *dst, ArgumentList *src);
 
 // Parses a CNF-format file into ArgumentList, overwriting options. device may be NULL.
 // CNF format: one argument per line as name=value or name. Disabled entries as #name=value or #name.
-// Values are stored as written.
+// Values may contain #. Comments and disabled entries must be placed on a separate line.
 // Returns 0 on success; on I/O or parse error returns negative errno, clears any partially built nodes (list head is not freed).
 int loadArgumentList(ArgumentList *options, struct BackendDevice *device, char *filePath);
 
