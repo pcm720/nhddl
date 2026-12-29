@@ -13,6 +13,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 #include <sys/stat.h>
 #include <unistd.h>
 
@@ -174,26 +175,21 @@ int _findISO(DIR *directory, TargetList *result, struct BackendDevice *device) {
           nameStart = nameStart + 12;
         }
 
-        // Check for compressed ISO extension
-        char *tmp = strchr(nameStart, '.');
-        if (tmp && (tmp != fileext)) {
-          strncpy(nameBuf, tmp + 1, 4);
-          nameBuf[4] = '\0';
-          toUppercase(nameBuf);
-          if (!strncmp(&nameBuf[1], "SO", 2) || !strncmp(&nameBuf[1], "ISO", 3)) {
-            fileext = tmp;
-            if (nameBuf[0] == 'C')
-              title->flags |= TitleFlag_CSO;
-            else if (nameBuf[0] == 'Z')
-              title->flags |= TitleFlag_ZSO;
-          } else if (!strncmp(nameBuf, "CHD", 3)) {
-            fileext = tmp;
-            title->flags |= TitleFlag_CHD;
-          }
-        }
+        // Check the suffix immediately before .iso for a compressed format.
+        const char *suffix = fileext;
+        while (suffix > nameStart && *--suffix != '.')
+          ;
+        TitleFlags format = TitleFlag_None;
+        if (!strcasecmp(suffix, ".cso.iso") || !strcasecmp(suffix, ".ciso.iso"))
+          format = TitleFlag_CSO;
+        else if (!strcasecmp(suffix, ".zso.iso") || !strcasecmp(suffix, ".ziso.iso"))
+          format = TitleFlag_ZSO;
+        else if (!strcasecmp(suffix, ".chd.iso"))
+          format = TitleFlag_CHD;
+        title->flags |= format;
 
         // Get file name without the extension
-        int nameLength = (int)(fileext - nameStart);
+        int nameLength = (int)((format ? suffix : fileext) - nameStart);
         title->name = calloc(sizeof(char), nameLength + 1);
         strncpy(title->name, nameStart, nameLength);
 
@@ -256,7 +252,8 @@ static int processTitleID(TargetList *result, struct BackendDevice *device, int 
     }
 
     if (cached != NULL && sizeMatches) {
-      curTarget->id = strdup(cached->titleID);
+      if (!curTarget->id)
+        curTarget->id = strdup(cached->titleID);
       curTarget->flags |= cached->flags;
     } else {
       cacheMisses++;
