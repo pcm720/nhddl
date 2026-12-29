@@ -73,12 +73,12 @@ int main(int argc, char *argv[]) {
   DPRINTF("main: starting UI\n");
   uiMain();
   cleanupRootMount();
-  cleanupAllBackends();
+  cleanupAllBackends(NULL);
   return 0;
 
 fail:
   cleanupRootMount();
-  cleanupAllBackends();
+  cleanupAllBackends(NULL);
   sleep(10);
   return 1;
 }

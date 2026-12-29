@@ -19,7 +19,7 @@ int getDeviceIndex(char *path);
 int getRelativePathIdx(char *path);
 
 // Uses MMCE devctl calls to switch memory card to given title ID
-void mmceMountVMC(char *titleID);
+void mmceMountVMC(char *titleID, const char *neutrinoPath);
 
 // Probes and builds canonical path for any given path and device type.
 // Expects the path to be a file path. Caller must free the returned string after use.

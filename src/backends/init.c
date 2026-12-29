@@ -86,7 +86,7 @@ int initBackend(DeviceType device, int skipDeviceInit) {
       int n = getBackendDeviceCount();
       for (int i = 0; i < n; i++) {
         if (backendDevices[i].type & conflict) {
-          cleanupAllBackends();
+          cleanupAllBackends(NULL);
           removeConflictingBackends(conflict);
           listInvalidated = 1;
           break;

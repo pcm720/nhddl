@@ -93,7 +93,7 @@ static void destroyBackendDeviceEntry(struct BackendDevice *d) {
   if (d->sync)
     d->sync(d);
   if (d->cleanup)
-    d->cleanup(d);
+    d->cleanup(d, NULL);
   freeBackendDeviceTitles(d);
   if (d->metadev) {
     if (d->metadev->mountpoint) {
@@ -185,12 +185,12 @@ void freeAllBackendTitles(void) {
 }
 
 // Runs cleanup on all backend devices (unmount PFS, etc.). Call before launch, exit, or IOP reboot.
-void cleanupAllBackends(void) {
+void cleanupAllBackends(const char *launchPath) {
   for (int i = 0; i < MAX_DEVICES && backendDevices[i].type != Device_None; i++) {
     if (backendDevices[i].sync)
       backendDevices[i].sync(&backendDevices[i]);
     if (backendDevices[i].cleanup)
-      backendDevices[i].cleanup(&backendDevices[i]);
+      backendDevices[i].cleanup(&backendDevices[i], launchPath);
   }
 }
 

@@ -8,6 +8,7 @@
 #include "devices/utils.h"
 #include "dprintf.h"
 #include "neutrino/netcfg.h"
+#include "neutrino/neutrino.h"
 #include "neutrino/neutrino_arg_defs.h"
 #include "ui/visual_game_id.h"
 #include <errno.h>
@@ -36,7 +37,6 @@ static char qbArgument[] = "qb";
 // Neutrino bsdfs values
 #define BSDFS_HDL "hdl"
 
-int findNeutrinoELF();
 int launchELF(int argc, char *argv[]);
 
 // Appends name=value only when name is not already in the list (CNF entry wins).
@@ -46,9 +46,8 @@ static void overrideArgument(ArgumentList *arguments, const char *name, char *va
   appendArgument(arguments, newArgument(name, value));
 }
 
-// Copies dirname of getNeutrinoPath() into out. Returns 0 on success.
-static int getNeutrinoDirectory(char *out, size_t outSize) {
-  const char *path = getNeutrinoPath();
+// Copies the Neutrino ELF directory into out. Returns 0 on success.
+static int getNeutrinoDirectory(char *out, size_t outSize, const char *path) {
   if (!path || !path[0] || !out || outSize == 0)
     return -EINVAL;
   const char *slash = strrchr(path, '/');
@@ -63,14 +62,13 @@ static int getNeutrinoDirectory(char *out, size_t outSize) {
 }
 
 // Assembles argument lists into argv for loader.elf.
-// Expects argv to be initialized with at least (arguments->total) elements.
+// Expects argv[0] to hold the ELF path, with room for arguments->total more entries.
 // Known path args with empty values are skipped
-int assembleArgv(ArgumentList *arguments, char **argv[]) {
+static int assembleArgv(ArgumentList *arguments, char **argv[]) {
   Argument *curArg = arguments->first;
   int argCount = 1; // argv[0] is always neutrino.elf
   int argSize = 0;
 
-  *argv[0] = (char *)getNeutrinoPath();
   while (curArg != NULL) {
     if (!curArg->isDisabled) {
       int emptyVal = !curArg->value || !curArg->value[0];
@@ -123,7 +121,8 @@ static void resolvePathArgsForLaunch(ArgumentList *arguments, struct BackendDevi
 // Launches target, passing arguments to Neutrino.
 // Expects arguments to be initialized
 int launchTarget(Target *target, ArgumentList *arguments) {
-  if (findNeutrinoELF())
+  char neutrinoPath[PATH_MAX];
+  if (findNeutrinoELF(neutrinoPath))
     return -ENOENT;
 
   // Get default BSD
@@ -176,23 +175,23 @@ int launchTarget(Target *target, ArgumentList *arguments) {
   const char *effectiveBSD = (bsdArg && !bsdArg->isDisabled && bsdArg->value && bsdArg->value[0]) ? bsdArg->value : bsdValue;
 
   char neutrinoDir[PATH_MAX];
-  if (!getNeutrinoDirectory(neutrinoDir, sizeof(neutrinoDir))) {
+  if (!getNeutrinoDirectory(neutrinoDir, sizeof(neutrinoDir), neutrinoPath)) {
     if (syncNeutrinoNetworkConfig(neutrinoDir, effectiveBSD))
       DPRINTF("neutrino: failed to update current network config in Neutrino\n");
   } else
-    DPRINTF("neutrino: cannot derive Neutrino directory from %s\n", getNeutrinoPath());
+    DPRINTF("neutrino: cannot derive Neutrino directory from %s\n", neutrinoPath);
 
   DPRINTF("neutrino: updating last launched title\n");
   if (updateLastLaunchedTitle(target))
     DPRINTF("neutrino: error: failed to update last launched title\n");
 
   // Cleanup storage devices before loading Neutrino
-  cleanupAllBackends();
-  if (!strncmp(getNHDDLRawRoot(), "hdd", 3) && strncmp(getNHDDLRoot(), getNeutrinoPath(), 4))
+  cleanupAllBackends(neutrinoPath);
+  if (!strncmp(getNHDDLRawRoot(), "hdd", 3) && strncmp(getNHDDLRoot(), neutrinoPath, 4))
     cleanupRootMount(); // Do not unmount NHDDL root if Neutrino is on CWD
 
   DPRINTF("neutrino: mounting VMC on MMCE devices\n");
-  mmceMountVMC(target->id);
+  mmceMountVMC(target->id, neutrinoPath);
 
   overrideArgument(arguments, bsdArgument, bsdValue);
   char fullPathBuf[PATH_MAX];
@@ -226,6 +225,7 @@ int launchTarget(Target *target, ArgumentList *arguments) {
   // Assemble argv
   DPRINTF("neutrino: assembling argv\n");
   char **argv = malloc(((arguments->total) + 1) * sizeof(char *));
+  argv[0] = strdup(neutrinoPath);
   int argCount = assembleArgv(arguments, &argv);
 
   DPRINTF("neutrino: launching %s (%s) with arguments:\n", target->name, target->id);

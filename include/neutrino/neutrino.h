@@ -4,9 +4,11 @@
 #include "backends/target.h"
 #include "config/arguments.h"
 #include "devices/devices.h"
+#include <limits.h>
 
+// Finds the Neutrino ELF and writes its launch path without changing the configured override.
+int findNeutrinoELF(char path[PATH_MAX]);
 // Reads version.txt for located Neutrino
-// Tries to locate Neutrino if Neutrino path is unknown.
 // Returns empty string if the file could not be read
 char *getNeutrinoVersion();
 // Launches target, passing arguments to Neutrino.

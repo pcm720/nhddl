@@ -14,7 +14,7 @@ typedef int (*titleScanFunc)(struct BackendDevice *device, int rebuildCache);
 // Must sync the device (e.g. flush PFS for HDL)
 typedef void (*syncFunc)(struct BackendDevice *device);
 // Must release device resources (e.g. unmount PFS for HDL). Called before launch, exit, or IOP reboot.
-typedef void (*cleanupFunc)(struct BackendDevice *device);
+typedef void (*cleanupFunc)(struct BackendDevice *device, const char *launchPath);
 
 // Backend device entry
 struct BackendDevice {
@@ -73,7 +73,8 @@ int getEnabledDeviceTypesArray(DeviceType *out, int maxCount);
 // Fills out[] with each DeviceType supported, up to maxCount. Returns count.
 int getSupportedDeviceTypesArray(DeviceType *out, int maxCount);
 // Runs cleanup on all backend devices (unmount PFS, etc.). Call before launch, exit, or IOP reboot.
-void cleanupAllBackends(void);
+// Pass the resolved ELF path before launch to preserve its mount, or NULL otherwise.
+void cleanupAllBackends(const char *launchPath);
 
 //
 // Device-specific scanning (take BackendDevice *, operate on device->titles)

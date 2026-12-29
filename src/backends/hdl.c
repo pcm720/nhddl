@@ -152,12 +152,12 @@ static void syncHDL(struct BackendDevice *device) {
   fileXioSync(pfsBase, FXIO_WAIT);
 }
 
-static void cleanupHDL(struct BackendDevice *device) {
+static void cleanupHDL(struct BackendDevice *device, const char *launchPath) {
   char pfsBase[6];
   if (!device || !device->metadev || !device->metadev->mountpoint || getMountpointFromPath(device->metadev->mountpoint, pfsBase, sizeof(pfsBase)))
     return;
   // Refuse to unmount if the PFS mount is used as Neutrino path or NHDDL root
-  const char *path = getNeutrinoPath();
+  const char *path = launchPath ? launchPath : getNeutrinoPath();
   if (path && !strncmp(path, pfsBase, 4)) {
     DPRINTF("backends/hdl: not unmounting %s\n", pfsBase);
     return;

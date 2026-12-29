@@ -123,7 +123,7 @@ int getRelativePathIdx(char *path) {
 }
 
 // Uses MMCE devctl calls to switch memory card to given title ID
-void mmceMountVMC(char *titleID) {
+void mmceMountVMC(char *titleID, const char *neutrinoPath) {
   if (!isDeviceLoaded(Device_MMCE) && loadDeviceModules(Device_MMCE))
     return;
 
@@ -133,7 +133,6 @@ void mmceMountVMC(char *titleID) {
     mcMountpoint[2] = i;
     mmceMountpoint[4] = i;
 
-    const char *neutrinoPath = getNeutrinoPath();
     if (neutrinoPath && neutrinoPath[0] && !strncmp(mcMountpoint, neutrinoPath, 3)) {
       DPRINTF("devices: warning: Refusing to mount VMC on %s\n", mmceMountpoint);
       continue;
