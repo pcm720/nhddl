@@ -150,6 +150,8 @@ static void menuOnEnter(View *v) {
 #define MAIN_MENU_NHDDL_OPTIONS 1
 #define NEUTRINO_PATH_ROW 3
 
+static int isNeutrinoPathSelected(void) { return s_page == MenuPage_Options && s_menuSelection == NEUTRINO_PATH_ROW; }
+
 static const char *mainMenuEntry(int i) {
   switch (i) {
   case 0:
@@ -256,6 +258,7 @@ struct View *menuGetView(void) {
       .userdata = NULL,
       .onEnter = menuOnEnter,
       .onLeave = menuOnLeave,
+      .hasFooterPrompts = isNeutrinoPathSelected,
       .draw = menuDraw,
       .onInput = menuOnInput,
   };
@@ -622,10 +625,8 @@ static void menuDraw(View *v, int zOrder) {
   }
   PopupListDesc desc = menuPopupDesc(v);
   popupListDraw(&desc, zOrder);
-  if (s_page == MenuPage_Options && s_menuSelection == NEUTRINO_PATH_ROW && viewStackTop(viewStack) == v) {
-    uiDrawRect(gsGlobal, 0, SCENE_CONTENT_BOTTOM, SCENE_VW, SCENE_VH, zOrder + 1, BGColor);
+  if (isNeutrinoPathSelected() && viewStackTop(viewStack) == v)
     uiDrawScenePrompt(gsGlobal, 3, zOrder + 2, HeaderTextColor, ICON_SQUARE, uiStr(UI_STR_CLEAR));
-  }
 }
 
 static ViewResult menuOnInput(View *v, int padInput) {
@@ -633,7 +634,7 @@ static ViewResult menuOnInput(View *v, int padInput) {
     return ViewResult_Pop;
   if (s_page == MenuPage_Main)
     return mainMenuOnInput(v, padInput);
-  if (s_page == MenuPage_Options && s_menuSelection == NEUTRINO_PATH_ROW && (padInput & PAD_SQUARE)) {
+  if (isNeutrinoPathSelected() && (padInput & PAD_SQUARE)) {
     s_settings.neutrinoPath[0] = '\0';
     return ViewResult_Continue;
   }

@@ -33,6 +33,8 @@ typedef struct View {
 
   void (*onEnter)(struct View *v);
   void (*onLeave)(struct View *v);
+  // Used to skip the title list prompts when the top view supplies footer prompts.
+  int (*hasFooterPrompts)(void);
   void (*draw)(struct View *v, int zOrder);
   ViewResult (*onInput)(struct View *v, int padInput);
 } View;

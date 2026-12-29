@@ -276,6 +276,8 @@ static void updateMarquee(UiContext *ctx, const char *name, int listWidthNative)
 static void mainSceneDraw(View *v, int zOrder) {
   MainSceneData *d = (MainSceneData *)v->userdata;
   UiContext *ctx = uiGetContext();
+  View *top = viewStackTop(viewStack);
+  int showFooter = top == v || !top->hasFooterPrompts || !top->hasFooterPrompts();
 
   if (d->folderMode) {
     if (d->folderView.atDeviceList)
@@ -291,17 +293,21 @@ static void mainSceneDraw(View *v, int zOrder) {
     }
     fontRenderInRect(FONT_DEFAULT, LIST_LEFT, HEADER_Y, SCENE_VW - LIST_LEFT, LIST_TOP, FONT_ALIGN_TOP | FONT_ALIGN_LEFT, zOrder, d->lineBuf,
                      HeaderTextColor);
-    uiDrawScenePrompt(gsGlobal, 0, zOrder, HeaderTextColor, ICON_SQUARE, uiStr(UI_STR_TITLE_OPTIONS));
-    uiDrawScenePrompt(gsGlobal, 1, zOrder, HeaderTextColor, ICON_TRIANGLE, uiStr(UI_STR_UP));
-    uiDrawScenePrompt(gsGlobal, 2, zOrder, HeaderTextColor, ICON_START, uiStr(UI_STR_MENU));
-    uiDrawScenePrompt2(gsGlobal, 3, zOrder, HeaderTextColor, ICON_CROSS, ICON_CIRCLE, uiStr(UI_STR_SELECT));
+    if (showFooter) {
+      uiDrawScenePrompt(gsGlobal, 0, zOrder, HeaderTextColor, ICON_SQUARE, uiStr(UI_STR_TITLE_OPTIONS));
+      uiDrawScenePrompt(gsGlobal, 1, zOrder, HeaderTextColor, ICON_TRIANGLE, uiStr(UI_STR_UP));
+      uiDrawScenePrompt(gsGlobal, 2, zOrder, HeaderTextColor, ICON_START, uiStr(UI_STR_MENU));
+      uiDrawScenePrompt2(gsGlobal, 3, zOrder, HeaderTextColor, ICON_CROSS, ICON_CIRCLE, uiStr(UI_STR_SELECT));
+    }
   } else {
     fontRenderInRect(FONT_DEFAULT, 0, HEADER_Y, SCENE_VW, LIST_TOP, FONT_ALIGN_TOP | FONT_ALIGN_HCENTER, zOrder, uiStr(UI_STR_TITLE_LIST),
                      HeaderTextColor);
-    uiDrawScenePrompt(gsGlobal, 0, zOrder, HeaderTextColor, ICON_TRIANGLE, uiStr(UI_STR_TITLE_OPTIONS));
-    uiDrawScenePrompt(gsGlobal, 1, zOrder, HeaderTextColor, ICON_SELECT, uiStr(UI_STR_VIEW));
-    uiDrawScenePrompt(gsGlobal, 2, zOrder, HeaderTextColor, ICON_START, uiStr(UI_STR_MENU));
-    uiDrawScenePrompt2(gsGlobal, 3, zOrder, HeaderTextColor, ICON_CROSS, ICON_CIRCLE, uiStr(UI_STR_LAUNCH));
+    if (showFooter) {
+      uiDrawScenePrompt(gsGlobal, 0, zOrder, HeaderTextColor, ICON_TRIANGLE, uiStr(UI_STR_TITLE_OPTIONS));
+      uiDrawScenePrompt(gsGlobal, 1, zOrder, HeaderTextColor, ICON_SELECT, uiStr(UI_STR_VIEW));
+      uiDrawScenePrompt(gsGlobal, 2, zOrder, HeaderTextColor, ICON_START, uiStr(UI_STR_MENU));
+      uiDrawScenePrompt2(gsGlobal, 3, zOrder, HeaderTextColor, ICON_CROSS, ICON_CIRCLE, uiStr(UI_STR_LAUNCH));
+    }
   }
 
   if (ctx->listUpdating) {

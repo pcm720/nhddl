@@ -228,6 +228,8 @@ static const char *fileSelectorHeading(const FileSelectorData *d) {
   return (d->mode == SelectorMode_Devices) ? uiStr(UI_STR_SELECT_DEVICE) : uiStr(UI_STR_SELECT_FILE);
 }
 
+static int fileSelectorHasFooterPrompts(void) { return 1; }
+
 static void fileSelectorDraw(View *v, int zOrder) {
   FileSelectorData *d = &s_data;
 
@@ -277,8 +279,6 @@ static void fileSelectorDraw(View *v, int zOrder) {
     entryY += lineH;
   }
 
-  // Cover the prompts from the scene below the picker.
-  uiDrawRect(gsGlobal, 0, SCENE_CONTENT_BOTTOM, SCENE_VW, SCENE_VH, zOrder + 1, BGColor);
   uiDrawScenePrompt(gsGlobal, 0, zOrder + 2, HeaderTextColor, ICON_TRIANGLE, uiStr(UI_STR_BACK));
   uiDrawScenePrompt2(gsGlobal, 3, zOrder + 2, HeaderTextColor, ICON_CROSS, ICON_CIRCLE, uiStr(UI_STR_SELECT));
 }
@@ -404,6 +404,7 @@ struct View *fileSelectorGetView(void) {
       .userdata = &s_data,
       .onEnter = fileSelectorOnEnter,
       .onLeave = fileSelectorOnLeave,
+      .hasFooterPrompts = fileSelectorHasFooterPrompts,
       .draw = fileSelectorDraw,
       .onInput = fileSelectorOnInput,
   };
