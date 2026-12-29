@@ -1,7 +1,6 @@
 #include "backends/backends.h"
 #include "config/arguments.h"
 #include "devices/pad.h"
-#include "devices/utils.h"
 #include "ui/neutrino/neutrino_arg_editor_priv.h"
 #include "ui/strings.h"
 #include "ui/ui_shared.h"
@@ -12,16 +11,11 @@
 
 static void pathSetNotify(NeutrinoArgEditor *ed, const char *argName, const char *fullPath) {
   const char *store = fullPath;
-  if (fullPath && fullPath[0]) {
-    int relIdx = getRelativePathIdx((char *)fullPath);
-    if (relIdx >= 0)
-      store = fullPath + relIdx;
-    else if (ed && ed->pathRootDevice && ed->pathRootDevice->mountpoint) {
-      const char *mount = ed->pathRootDevice->mountpoint;
-      size_t mlen = strlen(mount);
-      if (mlen > 0 && !strncmp(fullPath, mount, mlen))
-        store = fullPath + mlen;
-    }
+  if (fullPath && ed->pathRootDevice && ed->pathRootDevice->mountpoint) {
+    const char *mount = ed->pathRootDevice->mountpoint;
+    size_t mlen = strlen(mount);
+    if (!strncmp(fullPath, mount, mlen))
+      store = fullPath + mlen;
   }
   neutrinoArgPathSet(ed->list, argName, store);
   neutrinoArgNotifyListMutated(ed);
@@ -88,9 +82,11 @@ ViewResult neutrinoArgEditorOnInput(NeutrinoArgEditor *ed, int padInput) {
     s_pickPathIdx = (int)s;
     fileSelectorSetDismissNotifier(neutrinoPathPickDismiss, NULL);
     {
+      const char *argName = neutrinoPathArgName((int)s);
+      Argument *arg = getArgument(ed->list, argName);
       char heading[48];
-      snprintf(heading, sizeof(heading), uiStr(UI_STR_SELECT_FILE_FOR_FMT), neutrinoPathArgName((int)s));
-      fileSelectorConfigureForMount(ed->pathRootDevice->mountpoint, onPathFilePicked, NULL, heading);
+      snprintf(heading, sizeof(heading), uiStr(UI_STR_SELECT_FILE_FOR_FMT), argName);
+      fileSelectorConfigureForMount(ed->pathRootDevice->mountpoint, arg && !arg->isDisabled ? arg->value : NULL, onPathFilePicked, NULL, heading);
     }
     if (viewStack)
       viewStackPush(viewStack, fileSelectorGetView());

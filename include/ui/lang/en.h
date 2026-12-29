@@ -82,6 +82,7 @@ static const char *const ui_str_en[UI_STR_COUNT] = {
     "Select Neutrino ELF",
     "Select file for %s",
     "Path open failed",
+    "Directory listing limited to %d entries",
 
     "Add to favorites",
     "Remove from favorites",

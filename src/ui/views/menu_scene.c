@@ -148,6 +148,7 @@ static void menuOnEnter(View *v) {
 #define POPUP_X (SCENE_VW - POPUP_W) / 2
 #define ENTRY_COUNT 6
 #define MAIN_MENU_NHDDL_OPTIONS 1
+#define NEUTRINO_PATH_ROW 3
 
 static const char *mainMenuEntry(int i) {
   switch (i) {
@@ -350,7 +351,7 @@ static void optionsGetValue(int index, char *buf, size_t bufSize, void *userdata
     else
       snprintf(buf, bufSize, "%s", uiStr(UI_STR_OFF));
     break;
-  case 3:
+  case NEUTRINO_PATH_ROW:
     uiTrimPathMiddle(s_settings.neutrinoPath, buf, bufSize, uiStr(UI_STR_NOT_SET));
     break;
   case 4: {
@@ -383,9 +384,9 @@ static void optionsActivate(int index, View *v, void *userdata) {
   } else if (index == 2) {
     s_menuSelection = findChoiceIndex(s_autolaunchChoices, AUTOLAUNCH_COUNT, s_settings.autolaunch);
     s_page = MenuPage_Autolaunch;
-  } else if (index == 3) {
+  } else if (index == NEUTRINO_PATH_ROW) {
     fileSelectorConfigure(s_settings.neutrinoPath, onNeutrinoPathSelected, NULL, NULL);
-    fileSelectorEnableNeutrinoHeadings();
+    fileSelectorSetNeutrinoMode();
     viewStackPush(viewStack, fileSelectorGetView());
   } else if (index == 4) {
     s_menuSelection = 0;
@@ -410,7 +411,7 @@ static PopupListDesc makeOptionsDesc(void) {
   s_optionsItems[0] = (PopupListItem){uiStr(UI_STR_VIDEO_MODE), optionsGetValue, optionsActivate, NULL};
   s_optionsItems[1] = (PopupListItem){uiStr(UI_STR_PROBE_DELAY), optionsGetValue, optionsActivate, NULL};
   s_optionsItems[2] = (PopupListItem){uiStr(UI_STR_AUTOLAUNCH), optionsGetValue, optionsActivate, NULL};
-  s_optionsItems[3] = (PopupListItem){uiStr(UI_STR_NEUTRINO_PATH), optionsGetValue, optionsActivate, NULL};
+  s_optionsItems[NEUTRINO_PATH_ROW] = (PopupListItem){uiStr(UI_STR_NEUTRINO_PATH), optionsGetValue, optionsActivate, NULL};
   s_optionsItems[4] = (PopupListItem){uiStr(UI_STR_LANGUAGE), optionsGetValue, optionsActivate, NULL};
   s_optionsItems[5] = (PopupListItem){uiStr(UI_STR_FOLDER_VIEW), optionsGetValue, NULL, optionsAdjust};
   PopupListDesc desc = {
@@ -621,6 +622,10 @@ static void menuDraw(View *v, int zOrder) {
   }
   PopupListDesc desc = menuPopupDesc(v);
   popupListDraw(&desc, zOrder);
+  if (s_page == MenuPage_Options && s_menuSelection == NEUTRINO_PATH_ROW && viewStackTop(viewStack) == v) {
+    uiDrawRect(gsGlobal, 0, SCENE_CONTENT_BOTTOM, SCENE_VW, SCENE_VH, zOrder + 1, BGColor);
+    uiDrawScenePrompt(gsGlobal, 3, zOrder + 2, HeaderTextColor, ICON_SQUARE, uiStr(UI_STR_CLEAR));
+  }
 }
 
 static ViewResult menuOnInput(View *v, int padInput) {
@@ -628,6 +633,10 @@ static ViewResult menuOnInput(View *v, int padInput) {
     return ViewResult_Pop;
   if (s_page == MenuPage_Main)
     return mainMenuOnInput(v, padInput);
+  if (s_page == MenuPage_Options && s_menuSelection == NEUTRINO_PATH_ROW && (padInput & PAD_SQUARE)) {
+    s_settings.neutrinoPath[0] = '\0';
+    return ViewResult_Continue;
+  }
   PopupListDesc desc = menuPopupDesc(v);
   return popupListOnInput(&desc, v, padInput);
 }

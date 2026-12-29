@@ -6,6 +6,7 @@
 #include "ui/font.h"
 #include "ui/icons.h"
 #include "ui/layout.h"
+#include "ui/scale.h"
 #include "ui/strings.h"
 #include "ui/ui_shared.h"
 #include "ui/view.h"
@@ -13,12 +14,13 @@
 #include <limits.h>
 #include <stdio.h>
 #include <string.h>
+#include <strings.h>
 #include <sys/stat.h>
 
 #define MAX_SELECTOR_ITEMS 256
 
 typedef struct {
-  char name[128];
+  char name[sizeof(((struct dirent *)0)->d_name)];
   int isDir;
 } SelectorItem;
 
@@ -109,12 +111,11 @@ static void enterDeviceList(FileSelectorData *d) {
   }
 }
 
-static void loadDirectory(FileSelectorData *d, const char *path) {
+static void loadDirectory(FileSelectorData *d) {
   d->mode = SelectorMode_Browse;
   d->itemCount = 0;
   d->selected = 0;
   d->scroll = 0;
-  snprintf(d->currentPath, sizeof(d->currentPath), "%s", path);
 
   if (!isMountRoot(d->currentPath, d->rootMount)) {
     snprintf(d->items[d->itemCount].name, sizeof(d->items[d->itemCount].name), "..");
@@ -129,19 +130,30 @@ static void loadDirectory(FileSelectorData *d, const char *path) {
   }
 
   struct dirent *entry = NULL;
-  while ((entry = readdir(dir)) != NULL && d->itemCount < MAX_SELECTOR_ITEMS) {
+  while ((entry = readdir(dir)) != NULL) {
     if (!strcmp(entry->d_name, ".") || !strcmp(entry->d_name, ".."))
       continue;
-
-    SelectorItem *it = &d->items[d->itemCount];
-    snprintf(it->name, sizeof(it->name), "%s", entry->d_name);
 
     char fullPath[PATH_MAX + 1];
     joinDevicePath(fullPath, sizeof(fullPath), d->currentPath, entry->d_name);
 
     struct stat st = {0};
-    it->isDir = (stat(fullPath, &st) == 0 && S_ISDIR(st.st_mode)) ? 1 : 0;
-    d->itemCount++;
+    int isDir = stat(fullPath, &st) == 0 && S_ISDIR(st.st_mode);
+    if (d->neutrinoPick && !isDir) {
+      const char *ext = strrchr(entry->d_name, '.');
+      if (!ext || strcasecmp(ext, ".elf"))
+        continue;
+    }
+    if (d->itemCount == MAX_SELECTOR_ITEMS) {
+      char message[UI_OSD_MESSAGE_SIZE];
+      snprintf(message, sizeof(message), uiStr(UI_STR_DIRECTORY_LIMIT_FMT), MAX_SELECTOR_ITEMS);
+      showOSD(message, 120);
+      break;
+    }
+
+    SelectorItem *it = &d->items[d->itemCount++];
+    snprintf(it->name, sizeof(it->name), "%s", entry->d_name);
+    it->isDir = isDir;
   }
   closedir(dir);
 
@@ -151,21 +163,39 @@ static void loadDirectory(FileSelectorData *d, const char *path) {
   sortItems(&d->items[start], d->itemCount - start);
 }
 
-static void fileSelectorOnEnter(View *v) {
-  if (s_data.boundedMount && s_data.rootMount[0] != '\0') {
-    const char *start = s_data.currentPath[0] ? s_data.currentPath : s_data.rootMount;
-    loadDirectory(&s_data, start);
-    return;
-  }
-  if (s_data.currentPath[0] != '\0') {
-    char mount[64];
-    if (getMountpointFromPath(s_data.currentPath, mount, sizeof(mount)) == 0) {
-      snprintf(s_data.rootMount, sizeof(s_data.rootMount), "%s", mount);
-      loadDirectory(&s_data, s_data.currentPath);
-      return;
+static void loadInitialDirectory(FileSelectorData *d) {
+  char filename[sizeof(d->items[0].name)] = "";
+  struct stat st;
+  if (!isMountRoot(d->currentPath, d->rootMount) && (stat(d->currentPath, &st) != 0 || !S_ISDIR(st.st_mode))) {
+    // A saved file path opens its containing directory.
+    char *sep = strrchr(d->currentPath, '/');
+    if (!sep)
+      sep = strchr(d->currentPath, ':');
+    if (sep) {
+      snprintf(filename, sizeof(filename), "%s", sep + 1);
+      if (*sep == ':')
+        sep++;
+      *sep = '\0';
     }
   }
-  enterDeviceList(&s_data);
+
+  loadDirectory(d);
+  for (int i = 0; i < d->itemCount; i++) {
+    if (!d->items[i].isDir && !strcmp(d->items[i].name, filename)) {
+      d->selected = i;
+      break;
+    }
+  }
+}
+
+static void fileSelectorOnEnter(View *v) {
+  if (s_data.currentPath[0] == '\0') {
+    enterDeviceList(&s_data);
+    return;
+  }
+  if (!s_data.boundedMount)
+    getMountpointFromPath(s_data.currentPath, s_data.rootMount, sizeof(s_data.rootMount));
+  loadInitialDirectory(&s_data);
 }
 
 static int fileSelectorVisibleRows(int listTop, int listBottom, int lineH) {
@@ -175,7 +205,7 @@ static int fileSelectorVisibleRows(int listTop, int listBottom, int lineH) {
   return rows;
 }
 
-static void fileSelectorLayout(int lineH, int *vx1, int *vy1, int *vx2, int *vy2, int *listTop, int *listBottom) {
+static void fileSelectorLayout(int lineH, int headerRows, int *vx1, int *vy1, int *vx2, int *vy2, int *listTop, int *listBottom) {
   const int G = SCENE_KEEPOUT;
   int panelW = uiContentPanelWidth();
   *vx1 = uiContentPanelLeft();
@@ -184,7 +214,7 @@ static void fileSelectorLayout(int lineH, int *vx1, int *vy1, int *vx2, int *vy2
   *vy2 = SCENE_CONTENT_BOTTOM - G;
   if (*vy2 < *vy1 + lineH * 3)
     *vy2 = *vy1 + lineH * 3;
-  *listTop = *vy1 + SCENE_KEEPOUT + lineH;
+  *listTop = *vy1 + SCENE_KEEPOUT + headerRows * lineH;
   *listBottom = *vy2 - SCENE_KEEPOUT;
   if (*listBottom < *listTop + lineH)
     *listBottom = *listTop + lineH;
@@ -202,9 +232,10 @@ static void fileSelectorDraw(View *v, int zOrder) {
   FileSelectorData *d = &s_data;
 
   int lineH = uiFontLineHeight();
+  int browsing = d->mode == SelectorMode_Browse;
 
   int vx1, vy1, vx2, vy2, listTop, listBottom;
-  fileSelectorLayout(lineH, &vx1, &vy1, &vx2, &vy2, &listTop, &listBottom);
+  fileSelectorLayout(lineH, browsing ? 2 : 1, &vx1, &vy1, &vx2, &vy2, &listTop, &listBottom);
   int rows = fileSelectorVisibleRows(listTop, listBottom, lineH);
   int centerX = (vx1 + vx2) / 2;
   int leftX = vx1 + SCENE_KEEPOUT;
@@ -213,9 +244,13 @@ static void fileSelectorDraw(View *v, int zOrder) {
   uiDrawRectRounded(gsGlobal, vx1, vy1, vx2, vy2, POPUP_ROUNDRECT_RADIUS, zOrder, ModalBGColor);
   fontRenderString(FONT_DEFAULT, centerX, vy1 + SCENE_KEEPOUT, FONT_ALIGN_HCENTER, 0, 0, zOrder, fileSelectorHeading(d), HeaderTextColor);
 
-  if (d->mode == SelectorMode_Browse) {
-    fontRenderInRect(FONT_DEFAULT, leftX, vy1 + SCENE_KEEPOUT + 2, rightX, vy1 + SCENE_KEEPOUT + lineH, FONT_ALIGN_RIGHT | FONT_ALIGN_VCENTER, zOrder,
-                     d->currentPath, HeaderTextColor);
+  if (browsing) {
+    char path[120];
+    uiTrimPathMiddle(d->currentPath, path, sizeof(path), NULL);
+    int width = scaleScaleX(rightX - leftX);
+    for (size_t size = strlen(path); fontCalcDimensionsFirstLine(FONT_DEFAULT, path) > width; size--)
+      uiTrimPathMiddle(d->currentPath, path, size, NULL);
+    fontRenderInRect(FONT_DEFAULT, leftX, listTop - lineH, rightX, listTop, FONT_ALIGN_HCENTER | FONT_ALIGN_VCENTER, zOrder, path, HeaderTextColor);
   }
 
   if (d->selected < d->scroll)
@@ -233,7 +268,7 @@ static void fileSelectorDraw(View *v, int zOrder) {
   int entryY = listTop;
   for (int i = first; i < last; i++) {
     uint64_t col = (i == d->selected) ? ColorSelected : FontMainColor;
-    char line[160];
+    char line[sizeof(d->items[i].name) + 1];
     if (d->items[i].isDir)
       snprintf(line, sizeof(line), "%s/", d->items[i].name);
     else
@@ -242,21 +277,10 @@ static void fileSelectorDraw(View *v, int zOrder) {
     entryY += lineH;
   }
 
+  // Cover the prompts from the scene below the picker.
+  uiDrawRect(gsGlobal, 0, SCENE_CONTENT_BOTTOM, SCENE_VW, SCENE_VH, zOrder + 1, BGColor);
   uiDrawScenePrompt(gsGlobal, 0, zOrder + 2, HeaderTextColor, ICON_TRIANGLE, uiStr(UI_STR_BACK));
   uiDrawScenePrompt2(gsGlobal, 3, zOrder + 2, HeaderTextColor, ICON_CROSS, ICON_CIRCLE, uiStr(UI_STR_SELECT));
-}
-
-static void updateScroll(FileSelectorData *d) {
-  int lineH = uiFontLineHeight();
-  int vx1, vy1, vx2, vy2, listTop, listBottom;
-  fileSelectorLayout(lineH, &vx1, &vy1, &vx2, &vy2, &listTop, &listBottom);
-  int rows = fileSelectorVisibleRows(listTop, listBottom, lineH);
-  if (d->selected < d->scroll)
-    d->scroll = d->selected;
-  if (d->selected >= d->scroll + rows)
-    d->scroll = d->selected - rows + 1;
-  if (d->scroll < 0)
-    d->scroll = 0;
 }
 
 static void navigateParent(FileSelectorData *d) {
@@ -268,7 +292,7 @@ static void navigateParent(FileSelectorData *d) {
   char *slash = strrchr(d->currentPath, '/');
   if (slash && slash > d->currentPath) {
     *slash = '\0';
-    loadDirectory(d, d->currentPath);
+    loadDirectory(d);
   } else {
     enterDeviceList(d);
   }
@@ -293,14 +317,12 @@ static ViewResult fileSelectorOnInput(View *v, int padInput) {
     d->selected--;
     if (d->selected < 0)
       d->selected = d->itemCount - 1;
-    updateScroll(d);
     return ViewResult_Continue;
   }
   if (padInput & PAD_DOWN) {
     d->selected++;
     if (d->selected >= d->itemCount)
       d->selected = 0;
-    updateScroll(d);
     return ViewResult_Continue;
   }
 
@@ -308,7 +330,8 @@ static ViewResult fileSelectorOnInput(View *v, int padInput) {
     const SelectorItem *it = &d->items[d->selected];
     if (d->mode == SelectorMode_Devices) {
       snprintf(d->rootMount, sizeof(d->rootMount), "%s", it->name);
-      loadDirectory(d, it->name);
+      snprintf(d->currentPath, sizeof(d->currentPath), "%s", it->name);
+      loadDirectory(d);
       return ViewResult_Continue;
     }
 
@@ -318,7 +341,8 @@ static ViewResult fileSelectorOnInput(View *v, int padInput) {
       } else {
         char nextPath[PATH_MAX + 1];
         joinDevicePath(nextPath, sizeof(nextPath), d->currentPath, it->name);
-        loadDirectory(d, nextPath);
+        snprintf(d->currentPath, sizeof(d->currentPath), "%s", nextPath);
+        loadDirectory(d);
       }
       return ViewResult_Continue;
     }
@@ -332,41 +356,47 @@ static ViewResult fileSelectorOnInput(View *v, int padInput) {
   return ViewResult_Continue;
 }
 
-void fileSelectorConfigure(const char *initialPath, FileSelectorDoneFn onDone, void *userdata, const char *heading) {
-  FileSelectorDismissFn d = s_dismissNotifierPending;
-  void *du = s_dismissUserdataPending;
+static void configureSelector(FileSelectorDoneFn onDone, void *userdata, const char *heading) {
+  memset(&s_data, 0, sizeof(s_data));
+  s_data.onDismiss = s_dismissNotifierPending;
+  s_data.dismissUserdata = s_dismissUserdataPending;
   s_dismissNotifierPending = NULL;
   s_dismissUserdataPending = NULL;
-  memset(&s_data, 0, sizeof(s_data));
-  s_data.onDismiss = d;
-  s_data.dismissUserdata = du;
   s_data.onDone = onDone;
   s_data.doneUserdata = userdata;
   if (heading && heading[0])
     snprintf(s_data.heading, sizeof(s_data.heading), "%s", heading);
-  if (initialPath && initialPath[0] != '\0')
+}
+
+void fileSelectorConfigure(const char *initialPath, FileSelectorDoneFn onDone, void *userdata, const char *heading) {
+  configureSelector(onDone, userdata, heading);
+  if (initialPath && initialPath[0])
     snprintf(s_data.currentPath, sizeof(s_data.currentPath), "%s", initialPath);
 }
 
-void fileSelectorConfigureForMount(const char *mountRoot, FileSelectorDoneFn onDone, void *userdata, const char *heading) {
-  FileSelectorDismissFn d = s_dismissNotifierPending;
-  void *du = s_dismissUserdataPending;
-  s_dismissNotifierPending = NULL;
-  s_dismissUserdataPending = NULL;
-  memset(&s_data, 0, sizeof(s_data));
-  s_data.onDismiss = d;
-  s_data.dismissUserdata = du;
+void fileSelectorConfigureForMount(const char *mountRoot, const char *initialPath, FileSelectorDoneFn onDone, void *userdata, const char *heading) {
+  configureSelector(onDone, userdata, heading);
   s_data.boundedMount = 1;
-  s_data.onDone = onDone;
-  s_data.doneUserdata = userdata;
-  if (heading && heading[0])
-    snprintf(s_data.heading, sizeof(s_data.heading), "%s", heading);
-  if (mountRoot && mountRoot[0])
-    snprintf(s_data.rootMount, sizeof(s_data.rootMount), "%s", mountRoot);
+  if (!mountRoot || !mountRoot[0])
+    return;
+  snprintf(s_data.rootMount, sizeof(s_data.rootMount), "%s", mountRoot);
   snprintf(s_data.currentPath, sizeof(s_data.currentPath), "%s", s_data.rootMount);
+
+  if (!initialPath || !initialPath[0])
+    return;
+  if (!strchr(initialPath, ':')) {
+    joinDevicePath(s_data.currentPath, sizeof(s_data.currentPath), s_data.rootMount, initialPath);
+    return;
+  }
+
+  size_t rootLen = strlen(s_data.rootMount);
+  if (!strncmp(initialPath, s_data.rootMount, rootLen) &&
+      (s_data.rootMount[rootLen - 1] == ':' || s_data.rootMount[rootLen - 1] == '/' ||
+       initialPath[rootLen] == '\0' || initialPath[rootLen] == '/'))
+    snprintf(s_data.currentPath, sizeof(s_data.currentPath), "%s", initialPath);
 }
 
-void fileSelectorEnableNeutrinoHeadings(void) { s_data.neutrinoPick = 1; }
+void fileSelectorSetNeutrinoMode(void) { s_data.neutrinoPick = 1; }
 
 struct View *fileSelectorGetView(void) {
   s_view = (View){

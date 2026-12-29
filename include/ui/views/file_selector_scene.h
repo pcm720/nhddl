@@ -13,12 +13,12 @@ void fileSelectorSetDismissNotifier(FileSelectorDismissFn fn, void *userdata);
 // heading: optional modal title; NULL uses "Select device"/"Select file".
 void fileSelectorConfigure(const char *initialPath, FileSelectorDoneFn onDone, void *userdata, const char *heading);
 
-// Browse only under mountRoot (e.g. title device). Circle at mount root cancels (Pop) without selecting.
+// Browse only under mountRoot (e.g. title device). initialPath is optional.
 // heading: optional modal title; NULL uses "Select file".
-void fileSelectorConfigureForMount(const char *mountRoot, FileSelectorDoneFn onDone, void *userdata, const char *heading);
+void fileSelectorConfigureForMount(const char *mountRoot, const char *initialPath, FileSelectorDoneFn onDone, void *userdata, const char *heading);
 
-// After configure: device list = "Select Neutrino device", browse = "Select Neutrino ELF".
-void fileSelectorEnableNeutrinoHeadings(void);
+// After configure: use Neutrino headings and list only directories and .elf files.
+void fileSelectorSetNeutrinoMode(void);
 
 // Modal file selector view.
 struct View *fileSelectorGetView(void);
