@@ -98,35 +98,49 @@ int findNeutrinoELF(char path[PATH_MAX]) {
   return -ENOENT;
 }
 
-char *getNeutrinoVersion() {
-  char versionFilePath[PATH_MAX];
-  if (findNeutrinoELF(versionFilePath))
-    return strdup("not found");
+int getNeutrinoDirectory(char *out, size_t outSize, const char *path) {
+  if (!path || !path[0] || !out || outSize < 2)
+    return -EINVAL;
 
-  // Replace the ELF filename with version.txt.
-  char *slash = strrchr(versionFilePath, '/');
-  if (!slash)
-    return strdup("");
-  snprintf(slash + 1, sizeof(versionFilePath) - (slash + 1 - versionFilePath), "version.txt");
-
-  // Open version.txt
-  FILE *file = fopen(versionFilePath, "r");
-  if (file == NULL)
-    return strdup("");
-
-  // Read the first line into versionFilePath, reusing it
-  if (fgets(&versionFilePath[0], sizeof(versionFilePath) - 1, file) == NULL) {
-    fclose(file);
-    return strdup("");
+  const char *end = strrchr(path, '/');
+  if (!end) {
+    end = strchr(path, ':');
+    if (!end) {
+      memcpy(out, ".", 2);
+      return 0;
+    }
+    end++;
+  } else if (end == path || end[-1] == ':') {
+    end++;
   }
 
+  size_t len = (size_t)(end - path);
+  if (len >= outSize)
+    return -ENAMETOOLONG;
+  memcpy(out, path, len);
+  out[len] = '\0';
+  return 0;
+}
+
+void getNeutrinoVersion(const char *elfPath, char *version, size_t versionSize) {
+  if (!version || versionSize == 0)
+    return;
+  version[0] = '\0';
+  if (versionSize == 1)
+    return;
+
+  char directory[PATH_MAX];
+  if (getNeutrinoDirectory(directory, sizeof(directory), elfPath))
+    return;
+
+  char versionPath[PATH_MAX + sizeof("version.txt")];
+  joinDevicePath(versionPath, sizeof(versionPath), directory, "version.txt");
+  FILE *file = fopen(versionPath, "r");
+  if (!file)
+    return;
+  if (fgets(version, versionSize, file))
+    version[strcspn(version, "\r\n")] = '\0';
+  else
+    version[0] = '\0';
   fclose(file);
-
-  // Trim newline
-  size_t len = strlen(versionFilePath);
-  if (len > 0 && versionFilePath[len - 1] == '\n') {
-    versionFilePath[len - 1] = '\0';
-  }
-
-  return strdup(versionFilePath);
 }

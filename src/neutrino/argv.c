@@ -47,27 +47,6 @@ static void overrideArgument(ArgumentList *arguments, const char *name, char *va
   appendArgument(arguments, newArgument(name, value));
 }
 
-// Copies the Neutrino ELF directory into out. Returns 0 on success.
-static int getNeutrinoDirectory(char *out, size_t outSize, const char *path) {
-  if (!path || !path[0] || !out || outSize == 0)
-    return -EINVAL;
-  const char *end = strrchr(path, '/');
-  if (!end) {
-    end = strchr(path, ':');
-    if (!end)
-      return -EINVAL;
-    end++;
-  } else if (end > path && end[-1] == ':') {
-    end++;
-  }
-  size_t len = (size_t)(end - path);
-  if (len == 0 || len >= outSize)
-    return -EINVAL;
-  memcpy(out, path, len);
-  out[len] = '\0';
-  return 0;
-}
-
 // Assembles argument lists into argv for loader.elf.
 // Expects argv to hold the ELF path and the selected ISO, with room for arguments->total more entries.
 // Known path args with empty values and `dvd` argument are skipped

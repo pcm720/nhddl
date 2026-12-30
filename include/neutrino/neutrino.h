@@ -8,9 +8,10 @@
 
 // Finds the Neutrino ELF and writes its launch path without changing the configured override.
 int findNeutrinoELF(char path[PATH_MAX]);
-// Reads version.txt for located Neutrino
-// Returns empty string if the file could not be read
-char *getNeutrinoVersion();
+// Copies the Neutrino ELF directory into out. Returns 0 on success.
+int getNeutrinoDirectory(char *out, size_t outSize, const char *path);
+// Reads version.txt next to the resolved ELF, leaving version empty if unavailable.
+void getNeutrinoVersion(const char *elfPath, char *version, size_t versionSize);
 // Launches target, passing arguments to Neutrino.
 // Expects arguments to be initialized
 int launchTarget(Target *target, ArgumentList *arguments);
