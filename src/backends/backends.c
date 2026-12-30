@@ -18,11 +18,11 @@ struct BackendDevice backendDevices[MAX_DEVICES];
 
 // Device types that can be enabled in config (one bit each). Order determines iteration.
 static const DeviceType enabledDeviceTypeBits[] = {
-    Device_MMCE,   //
-    Device_ATA,    //
-    Device_HDD,    //
-    Device_USB,    //
     Device_UDPFS,  //
+    Device_ATA,    //
+    Device_MMCE,   //
+    Device_USB,    //
+    Device_HDD,    //
     Device_MX4SIO, //
     Device_iLink,  //
     Device_SMB,    //
