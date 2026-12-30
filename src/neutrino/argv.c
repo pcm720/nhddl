@@ -245,7 +245,7 @@ int launchTarget(Target *target, ArgumentList *arguments) {
   argv[0] = strdup(neutrinoPath);
   int argCount = assembleArgv(arguments, &argv);
 
-  DPRINTF("neutrino: launching %s (%s) with arguments:\n", target->name, target->id);
+  DPRINTF("neutrino: launching %s (%s) with arguments:\n", target->name, target->id ? target->id : "no title ID");
   for (int i = 0; i < argCount; i++)
     DPRINTF("%d: %s\n", i + 1, argv[i]);
 

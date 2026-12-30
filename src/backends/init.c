@@ -111,28 +111,32 @@ int initBackend(DeviceType device, int skipDeviceInit) {
 Target *initializeTargetForImage(const char *image) {
   // Get relative path to ISO and try to guess device type
   int relIdx = getRelativePathIdx((char *)image);
-  DeviceType type = guessDeviceType((char *)image);
+  DeviceType type = guessDeviceType(image);
   if ((relIdx < 0) || (type == Device_None)) {
     displayFatalError("Invalid image path\n");
     return NULL;
   }
 
-  // Generate canonical path for initializing device backends
-  char canonicalPath[PATH_MAX] = {0};
+  const char *relativePath = image + relIdx;
+  const char *canonicalPath = image;
+  char ataPath[PATH_MAX];
   if (type == Device_BDM) {
     // Default to exFAT partition on internal HDD for BDM
+    snprintf(ataPath, sizeof(ataPath), "ata0:%s", relativePath);
     type = Device_ATA;
-    getDeviceInfo(Device_ATA, canonicalPath, PATH_MAX);
-    strcat(canonicalPath, "0:");
-    strcat(canonicalPath, image + relIdx);
-  } else
-    strncpy(canonicalPath, image, PATH_MAX - 1);
+    canonicalPath = ataPath;
+  }
 
   // Initialize device backend
   DPRINTF("devices/init: initializing target device\n");
   int res = initBackend(type, getNoInit());
   if (res < 0) {
     displayFatalError("Failed to init %s backend: %d\n", getDeviceString(type), res);
+    return NULL;
+  }
+  struct BackendDevice *device = getBackendDeviceForPath(canonicalPath);
+  if (!device) {
+    displayFatalError("Target device not found\n");
     return NULL;
   }
 
@@ -143,7 +147,7 @@ Target *initializeTargetForImage(const char *image) {
     DPRINTF("devices/init: getting partition LBA and scanning HDL header\n");
     uint32_t lba = getHDDPartitionLBA(image);
     if (lba != -1)
-      target = scanPartition((char *)image, (char *)(image + relIdx), lba);
+      target = scanPartition(device->mountpoint, (char *)relativePath, lba);
   } else {
     // File-backed target
     res = open(canonicalPath, O_RDONLY);
@@ -153,21 +157,21 @@ Target *initializeTargetForImage(const char *image) {
       // Create target entity
       DPRINTF("devices/init: initializing target data\n");
       target = calloc(sizeof(Target), 1);
-      target->id = getTitleID((char *)image);
-      target->path = strdup((char *)(image + relIdx));
+      target->id = getTitleID(canonicalPath);
+      target->path = strdup(relativePath);
 
       // Parse ISO name from path
-      char *fileext = strrchr((char *)image, '.');
-      if (fileext && (!strcmp(fileext, ".iso") || !strcmp(fileext, ".ISO"))) {
-        char *isoName = strrchr((char *)image, '/');
-        if (!isoName)
-          isoName = (char *)image;
-        else
-          isoName++;
-        int nameLength = (int)(fileext - isoName);
-        target->name = calloc(sizeof(char), nameLength + 1);
-        if (target->name)
-          strncpy(target->name, isoName, nameLength);
+      const char *isoName = strrchr(relativePath, '/');
+      isoName = isoName ? isoName + 1 : relativePath;
+      const char *fileext = strrchr(isoName, '.');
+      if (fileext && (!strcmp(fileext, ".iso") || !strcmp(fileext, ".ISO")))
+        target->name = strndup(isoName, (size_t)(fileext - isoName));
+      else
+        target->name = strdup(isoName);
+      if (!target->name) {
+        freeTarget(NULL, target);
+        displayFatalError("Failed to allocate target name\n");
+        return NULL;
       }
     }
   }
@@ -175,12 +179,6 @@ Target *initializeTargetForImage(const char *image) {
     displayFatalError("Target image not found\n");
     return NULL;
   }
-  target->device = getBackendDeviceForPath(canonicalPath);
-  if (!target->device) {
-    displayFatalError("Target device not found\n");
-    freeTarget(NULL, target);
-    return NULL;
-  }
-
+  target->device = device;
   return target;
 }

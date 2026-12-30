@@ -260,7 +260,7 @@ Target *scanPartition(char *deviceMountpoint, char *partitionName, uint32_t star
   HDLHeader header;
 
   // Note: The APA specification states that there is a 4KB area used for storing the partition's information, before the extended attribute area.
-  uint32_t lba = startSector + (HDL_GAME_DATA_OFFSET + 4096)/512;
+  uint32_t lba = startSector + (HDL_GAME_DATA_OFFSET + 4096) / 512;
   uint32_t nsectors = 2; // 2 * 512 = 1024 byte
 
   // Read HDLoader header
@@ -278,11 +278,16 @@ Target *scanPartition(char *deviceMountpoint, char *partitionName, uint32_t star
   }
 
   Target *title = calloc(sizeof(Target), 1);
-  title->prev = NULL;
-  title->next = NULL;
-  title->id = strdup(header.startup);
-  title->name = strdup(header.gamename);
+  if (!title)
+    return NULL;
+  if (header.startup[0])
+    title->id = strndup(header.startup, sizeof(header.startup));
+  title->name = strndup(header.gamename, sizeof(header.gamename));
   title->path = strdup(partitionName);
+  if (!title->name || !title->path) {
+    freeTarget(NULL, title);
+    return NULL;
+  }
 
   return title;
 }
@@ -315,6 +320,11 @@ int findHDLTargets(struct BackendDevice *device, int rebuildCache) {
       Target *title = scanPartition(device->mountpoint, dirent.name, dirent.stat.private_5);
       if (!title)
         continue;
+      if (!title->id || !title->id[0]) {
+        DPRINTF("backends/hdl: missing title ID for %s\n", dirent.name);
+        freeTarget(NULL, title);
+        continue;
+      }
       title->device = device;
       if (result->first == NULL) {
         result->first = title;
