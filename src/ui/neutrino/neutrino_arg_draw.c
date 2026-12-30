@@ -34,13 +34,13 @@ static const char *sectionTitle(int id) {
 static const char *gcLabel(int idx) {
   if (idx < 0 || idx >= NEUTRINO_GC_OPTION_COUNT)
     return "";
-  return neutrinoStr((NeutrinoStrId)(UI_N_STR_GC_IOP_FAST_READS + idx));
+  return neutrinoStr((NeutrinoStrID)(UI_N_STR_GC_IOP_FAST_READS + idx));
 }
 
 static const char *gsmLabel(int idx) {
   if (idx < 0 || idx >= NEUTRINO_GSM_OPTION_COUNT)
     return "";
-  return neutrinoStr((NeutrinoStrId)(UI_N_STR_GSM_FP1 + idx));
+  return neutrinoStr((NeutrinoStrID)(UI_N_STR_GSM_FP1 + idx));
 }
 
 // Show mount-prefixed paths for device emulation

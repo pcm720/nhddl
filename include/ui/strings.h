@@ -4,11 +4,11 @@
 // UI string IDs and accessors.
 // Per-language values are stored in include/ui/lang/*.h
 
-typedef enum UiStrId UiStrId;
-typedef enum NeutrinoStrId NeutrinoStrId;
+typedef enum UIStrID UIStrID;
+typedef enum NeutrinoStrID NeutrinoStrID;
 
-const char *uiStr(UiStrId id);
-const char *neutrinoStr(NeutrinoStrId id);
+const char *uiStr(UIStrID id);
+const char *neutrinoStr(NeutrinoStrID id);
 
 // Active language (index into built-in table). Default 0 = English.
 int uiLanguageCount(void);
@@ -21,7 +21,7 @@ const char *getUiLanguageCode(void);
 
 // Enum order must match ui_str_* / neutrino_str_* arrays in lang headers
 
-typedef enum UiStrId {
+typedef enum UIStrID {
   /* common */
   UI_STR_BACK,
   UI_STR_SELECT,
@@ -137,9 +137,9 @@ typedef enum UiStrId {
   UI_STR_VERSION_UNKNOWN,
 
   UI_STR_COUNT
-} UiStrId;
+} UIStrID;
 
-typedef enum NeutrinoStrId {
+typedef enum NeutrinoStrID {
   UI_N_STR_SECTION_GC,
   UI_N_STR_SECTION_GSM,
   UI_N_STR_SECTION_PATHS,
@@ -173,6 +173,6 @@ typedef enum NeutrinoStrId {
   UI_N_STR_GSM_FIELD_3,
 
   UI_N_STR_COUNT
-} NeutrinoStrId;
+} NeutrinoStrID;
 
 #endif

@@ -54,7 +54,7 @@ int setUiLanguageByCode(const char *code) {
 
 const char *getUiLanguageCode(void) { return uiLanguageCode(uiLanguageIndex()); }
 
-const char *uiStr(UiStrId id) {
+const char *uiStr(UIStrID id) {
   if ((int)id < 0 || id >= UI_STR_COUNT)
     return "";
   int li = uiLanguageIndex();
@@ -64,7 +64,7 @@ const char *uiStr(UiStrId id) {
   return ui_str_en[id] ? ui_str_en[id] : "";
 }
 
-const char *neutrinoStr(NeutrinoStrId id) {
+const char *neutrinoStr(NeutrinoStrID id) {
   if ((int)id < 0 || id >= UI_N_STR_COUNT)
     return "";
   int li = uiLanguageIndex();
