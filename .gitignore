@@ -1,11 +1,14 @@
-obj/
+TODO
+build/
+/neutrino/
 .vscode/settings.json
 *.elf
 *.o
 *.irx
-*.yaml
+*.cnf
+obj*/
+!examples/*.cnf
 *.toml
-!examples/*.yaml
 # Created by https://www.toptal.com/developers/gitignore/api/macos,windows,linux
 
 ### Linux ###

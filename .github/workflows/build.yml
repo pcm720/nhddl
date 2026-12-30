@@ -9,28 +9,53 @@ jobs:
     runs-on: ubuntu-latest
     container: ghcr.io/ps2homebrew/ps2homebrew:main
     steps:
-    - uses: actions/checkout@v4
+      - name: Install build dependencies
+        run: |
+          apk add cmake python3
 
-    - name: Fetch full clone
-      run: |
-        git config --global --add safe.directory "$GITHUB_WORKSPACE"
-        git fetch --prune --unshallow
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
 
-    - name: Compile project
-      id: make
-      run: |
-        make
+      - name: Fetch full clone
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          git fetch --prune --unshallow
 
-    - name: Upload artifacts
-      uses: actions/upload-artifact@v4
-      if: steps.make.outcome == 'success'
-      with:
-        name: artifacts
-        path: |
-          nhddl-*.elf
-          !nhddl-*_unc.elf
-          README.md
-          examples/*.yaml
+      - name: Compile project
+        id: make
+        run: |
+          cmake -B build
+          cmake --build build
+
+      - name: Prepare artifacts
+        if: steps.make.outcome == 'success'
+        run: |
+          mv build/nhddl.elf nhddl.elf
+
+      - name: Build PSU
+        run: |
+          python3 res/makepsu.py nhddl.psu APP_NHDDL nhddl.elf res/sas/app/*
+
+      - name: Upload artifacts
+        uses: actions/upload-artifact@v4
+        if: steps.make.outcome == 'success'
+        with:
+          name: artifacts
+          path: |
+            nhddl.elf
+            README.md
+            docs/*.md
+            examples/*.cnf
+            img/*.png
+            img/logo/logo.png
+
+      - name: Upload PSU
+        uses: actions/upload-artifact@v4
+        with:
+          name: psu
+          path: nhddl.psu
+          if-no-files-found: error
 
   release:
     needs: [build]
@@ -38,40 +63,53 @@ jobs:
     permissions: write-all
     if: startsWith(github.ref, 'refs/tags/v') || github.ref == 'refs/heads/main'
     steps:
-    - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
 
-    - name: Fetch full clone
-      run: |
-        git config --global --add safe.directory "$GITHUB_WORKSPACE"
-        git fetch --prune --unshallow
+      - name: Fetch full clone
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          git fetch --prune --unshallow
 
-    - name: Get git describe
-      run: |
-        echo "GIT_VERSION=$(git describe --always --dirty --tags --exclude nightly)" >> $GITHUB_ENV
+      - name: Get git describe
+        run: |
+          echo "GIT_VERSION=$(git describe --always --dirty --tags --exclude nightly)" >> $GITHUB_ENV
 
-    - name: Download all artifacts
-      uses: actions/download-artifact@v4
+      - name: Generate release description
+        run: bash res/get-changelog.sh > "$RUNNER_TEMP/release-description.md"
 
-    - name: Prepare release archive
-      run: |
-        cd artifacts
-        mv nhddl-${{ env.GIT_VERSION }}.elf nhddl.elf
-        zip -r ../nhddl-${{ env.GIT_VERSION }}.zip ./*
+      - name: Download all artifacts
+        uses: actions/download-artifact@v4
 
-    - uses: "marvinpinto/action-automatic-releases@latest"
-      if: github.ref == 'refs/heads/main'
-      with:
-        repo_token: "${{ secrets.GITHUB_TOKEN }}"
-        automatic_release_tag: "nightly"
-        prerelease: true
-        title: "Nightly build"
-        files: |
-          nhddl-${{ env.GIT_VERSION }}.zip
+      - name: Prepare release assets
+        run: |
+          mv psu/nhddl.psu "nhddl-${GIT_VERSION}.psu"
+          cd artifacts
+          zip -r "../nhddl-${GIT_VERSION}.zip" ./*
 
-    - uses: "marvinpinto/action-automatic-releases@latest"
-      if: startsWith(github.ref, 'refs/tags/v')
-      with:
-        repo_token: "${{ secrets.GITHUB_TOKEN }}"
-        draft: true
-        files: |
-          nhddl-${{ env.GIT_VERSION }}.zip
+      - uses: "marvinpinto/action-automatic-releases@latest"
+        id: nightly_release
+        if: github.ref == 'refs/heads/main'
+        with:
+          repo_token: "${{ secrets.GITHUB_TOKEN }}"
+          automatic_release_tag: "nightly"
+          prerelease: true
+          title: "Nightly build"
+          files: |
+            nhddl-${{ env.GIT_VERSION }}.zip
+            nhddl-${{ env.GIT_VERSION }}.psu
+
+      - uses: "marvinpinto/action-automatic-releases@latest"
+        id: tagged_release
+        if: startsWith(github.ref, 'refs/tags/v')
+        with:
+          repo_token: "${{ secrets.GITHUB_TOKEN }}"
+          draft: true
+          files: |
+            nhddl-${{ env.GIT_VERSION }}.zip
+            nhddl-${{ env.GIT_VERSION }}.psu
+
+      - name: Set release description
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ steps.nightly_release.outputs.automatic_releases_tag || steps.tagged_release.outputs.automatic_releases_tag }}
+        run: gh release edit "$RELEASE_TAG" --notes-file "$RUNNER_TEMP/release-description.md"

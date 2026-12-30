@@ -1,0 +1,6 @@
+# PS2 local network (shared by UDPFS/SMB/NFS)
+# Request a DHCP lease by default.
+# For a static address, replace dhcp with your PS2 IP and uncomment and set mask and gw.
+ip=dhcp
+#mask=255.255.255.0
+#gw=192.168.1.1

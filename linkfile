@@ -1,0 +1,135 @@
+/*
+# _____     ___ ____     ___ ____
+#  ____|   |    ____|   |        | |____|
+# |     ___|   |____ ___|    ____| |    \    PS2DEV Open Source Project.
+#-----------------------------------------------------------------------
+# Copyright 2001-2004, ps2dev - http://www.ps2dev.org
+# Licenced under Academic Free License version 2.0
+# Review ps2sdk README & LICENSE files for further details.
+#
+# Linkfile script for ee-ld
+*/
+
+ENTRY(__start);
+
+MEMORY {
+	bram : ORIGIN = 0x000f8000, LENGTH = 0x8000 /* Resident ELF loader */
+	ram  : ORIGIN = 0x00100000, LENGTH = 15M    /* User memory, limited to 15M to avoid conflicts with the staged ELF */
+}
+
+PHDRS {
+	bram PT_LOAD; /* Resident code and data */
+	text PT_LOAD; /* Main code */
+}
+
+/* The resident loader clears user memory around the staged ELF. */
+USER_MEM_START_ADDR = ORIGIN(ram);
+ELF_STAGE_START_ADDR = ORIGIN(ram) + LENGTH(ram);
+
+SECTIONS {
+	.text.bram : {
+		KEEP(*(.text.bram .text.bram.*))
+	} >bram :bram
+
+	.data.bram : {
+		LONG(0xffffffff)
+	} >bram :bram
+
+	.bss.bram (NOLOAD) : ALIGN(16) {
+		*(.bss.bram .bss.bram.*)
+		. = ALIGN(16);
+		. += 2K;
+		__launch_stack_top = .;
+	} >bram :bram
+
+	.text : {
+		_ftext = . ;
+		*(.text)
+		*(.text.*)
+		*(.gnu.linkonce.t*)
+		KEEP(*(.init))
+		KEEP(*(.fini))
+		QUAD(0)
+	} >ram :text
+
+	PROVIDE(_etext = .);
+	PROVIDE(etext = .);
+
+	/* Global/static constructors and deconstructors. */
+	.ctors ALIGN(16): {
+		KEEP(*crtbegin*.o(.ctors))
+		KEEP(*(EXCLUDE_FILE(*crtend*.o) .ctors))
+		KEEP(*(SORT(.ctors.*)))
+		KEEP(*(.ctors))
+	} >ram
+	.dtors ALIGN(16): {
+		KEEP(*crtbegin*.o(.dtors))
+		KEEP(*(EXCLUDE_FILE(*crtend*.o) .dtors))
+		KEEP(*(SORT(.dtors.*)))
+		KEEP(*(.dtors))
+	} >ram
+
+	.reginfo : { *(.reginfo) } >ram
+
+	.data ALIGN(128): {
+		_fdata = . ;
+		*(.data)
+		*(.data.*)
+		*(.gnu.linkonce.d*)
+		SORT(CONSTRUCTORS)
+	} >ram
+
+	/* Static data.  */
+	.rodata ALIGN(128): {
+		*(.rodata)
+		*(.rodata.*)
+		*(.gnu.linkonce.r*)
+	} >ram
+
+	.rdata ALIGN(128): { *(.rdata) } >ram
+	.gcc_except_table ALIGN(128): { *(.gcc_except_table) } >ram
+
+	_gp = ALIGN(128) + 0x7ff0;
+	.lit4 ALIGN(128): { *(.lit4) } >ram
+	.lit8 ALIGN(128): { *(.lit8) } >ram
+
+	.sdata ALIGN(128): {
+		*(.sdata)
+		*(.sdata.*)
+		*(.gnu.linkonce.s*)
+		LONG(0xffffffff)
+	} >ram
+
+	_edata = .;
+	PROVIDE(edata = .);
+
+	/* Uninitialized data.  */
+	.sbss ALIGN(128) : {
+		_fbss = . ;
+		*(.sbss)
+		*(.sbss.*)
+		*(.gnu.linkonce.sb*)
+		*(.scommon)
+	} >ram
+
+	.bss ALIGN(128) : {
+		*(.bss)
+		*(.bss.*)
+		*(.gnu.linkonce.b*)
+		*(COMMON)
+	} >ram
+	_end_bss = .;
+
+	_end = . ;
+	PROVIDE(end = .);
+
+	.spad 0x70000000: {
+		*(.spad)
+	} >ram
+
+	/* Symbols needed by crt0.c.  */
+	/* We set a fixed stack size and the pointer for the stack, letting the remaining memory be the heap. */
+	PROVIDE(_stack_size = 64 * 1024);
+	PROVIDE(_stack = ELF_STAGE_START_ADDR - _stack_size);
+	PROVIDE(_heap_size = -1);
+}
