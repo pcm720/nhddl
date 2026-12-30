@@ -1,4 +1,5 @@
 #include "devices/devices.h"
+#include "backends/backends.h"
 #include "config/config.h"
 #include "config/netconfig.h"
 #include "devices/hdd.h"
@@ -30,7 +31,7 @@
   extern uint32_t size_##mod##_irx
 
 // Defines moduleList entry for embedded module
-#define INT_MODULE(mod, device, argFunc, conflicting) {#mod, mod##_irx, &size_##mod##_irx, 0, NULL, argFunc, device, conflicting}
+#define INT_MODULE(mod, device, argFunc, conflicting) {#mod, mod##_irx, &size_##mod##_irx, argFunc, device, conflicting}
 
 // Embedded IOP modules
 IRX_DEFINE(iomanX);
@@ -74,8 +75,6 @@ typedef struct ModuleListEntry {
   char *name;                     // Module name
   unsigned char *irx;             // Pointer to IRX module
   uint32_t *size;                 // IRX size. Uses pointer to avoid compilation issues with internal modules
-  uint32_t argLength;             // Total length of argument string
-  char *argStr;                   // Module arguments
   moduleArgFunc argumentFunction; // Function used to initialize module arguments
   DeviceType type;                // Device type
   DeviceType conflictingDevices;  // Device types that conflict with this module (e.g. Device_MMCE for mx4sio)
@@ -165,6 +164,7 @@ int isDeviceLoaded(DeviceType type) { return (loadedDevices & type) != 0; }
 
 // Loads module, executing argument function if it's present
 int loadModule(ModuleListEntry *mod);
+static int loadMissingDeviceModules(DeviceType targetDevice);
 
 // Apply EE-side patches needed before SifExecModuleBuffer
 static void applyModuleLoadPatches(void) {
@@ -199,10 +199,6 @@ static int loadBasicModules(int tolerateFailures) {
     loadedModules |= (1 << i);
     if (!strcmp(moduleList[i].name, "fileXio"))
       fileXioInit();
-    if (moduleList[i].argStr != NULL) {
-      free(moduleList[i].argStr);
-      moduleList[i].argStr = NULL;
-    }
   }
   loadedDevices |= Device_Basic;
   return 0;
@@ -224,11 +220,22 @@ static int finishBasicInit(void) {
   return 0;
 }
 
+static void cleanupBackends(void) {
+  if (loadedModules == -1)
+    return;
+  cleanupAllBackends(NULL);
+  cleanupRootMount();
+}
+
+static void cleanupIOPMounts(void) {
+  resetPFSMountTable();
+  invalidateBackendMounts();
+}
+
 // Reboots IOP and initializes basic devices (doesn't change PSX mode)
 int rebootIOP(void) {
   DPRINTF("devices: rebooting IOP\n");
-  if (loadedModules != -1)
-    cleanupRootMount();
+  cleanupBackends();
 
   if (loadedDevices & Device_Basic)
     closePad();
@@ -237,6 +244,7 @@ int rebootIOP(void) {
   };
   while (!SifIopSync()) {
   };
+  cleanupIOPMounts();
 
   sceSifInitRpc(0);
   applyModuleLoadPatches();
@@ -250,8 +258,7 @@ int isPSXMode(void) { return psxMode; }
 
 // Reboots IOP with rom0:OSDCNF, sends sceCdNoticeGameStart and reboots IOP
 static int applyNoticeGameStart(u8 disableDVRP) {
-  if (loadedModules != -1)
-    cleanupRootMount();
+  cleanupBackends();
 
   if (loadedDevices & Device_Basic)
     closePad();
@@ -261,6 +268,7 @@ static int applyNoticeGameStart(u8 disableDVRP) {
   };
   while (!SifIopSync()) {
   };
+  cleanupIOPMounts();
   sceSifInitRpc(0);
 
   sceCdInit(SCECdINoD);
@@ -326,31 +334,37 @@ int initDevicesNoReset(void) {
 
 // Loads device modules
 int loadDeviceModules(DeviceType dtype) {
+  DeviceType reloadDevices = Device_None;
+  DeviceType conflicts = getConflictingDeviceTypes(dtype);
+
   // Enter PSX mode only when DVR modules are first needed
-  if ((dtype & Device_DVR) && !psxMode) {
+  if ((dtype & Device_DVR) && !psxMode && isPSXConsole()) {
+    reloadDevices = loadedDevices;
     if (enterPSXMode())
       return -EIO;
-  } else if (loadedModules == -1) {
+  } else if (loadedModules == -1 || (loadedDevices & conflicts)) {
+    reloadDevices = loadedDevices;
     if (rebootIOP())
       return -EIO;
   }
 
-  if (loadedDevices & dtype)
-    return 0;
-
-  uint32_t targetDevice = dtype;
-  for (int i = 0; i < MODULE_COUNT; i++) {
-    if (!(moduleList[i].type & dtype))
-      continue;
-    if (moduleList[i].conflictingDevices & loadedDevices) {
-      // Requested type conflicts with already-loaded devices; reboot and reload non-conflicting
-      targetDevice |= (loadedDevices & ~getConflictingDeviceTypes(dtype));
-      if (rebootIOP())
-        return -EIO;
-      break;
-    }
+  // Reload non-conflicting devices first
+  DeviceType previousConflict = reloadDevices & conflicts;
+  reloadDevices &= ~(conflicts | dtype | loadedDevices);
+  for (DeviceType type = Device_ATA; type < Device_Remote; type <<= 1) {
+    if ((reloadDevices & type) && loadMissingDeviceModules(type))
+      DPRINTF("devices: failed to reload device %d after IOP reset\n", type);
   }
 
+  if (loadedDevices & dtype)
+    return 0;
+  int ret = loadMissingDeviceModules(dtype);
+  if (ret && previousConflict && loadMissingDeviceModules(previousConflict))
+    DPRINTF("devices: failed to reload conflicting device %d\n", previousConflict);
+  return ret;
+}
+
+static int loadMissingDeviceModules(DeviceType targetDevice) {
   int reinitPads = 0;
   for (int i = 0; i < MODULE_COUNT; i++) {
     if (loadedModules & (1 << i))
@@ -379,9 +393,6 @@ int loadDeviceModules(DeviceType dtype) {
         reinitPads = 1;
       }
     }
-    // Clean up arguments
-    if (moduleList[i].argStr != NULL)
-      free(moduleList[i].argStr);
   }
   loadedDevices |= targetDevice;
 
@@ -397,17 +408,20 @@ int loadDeviceModules(DeviceType dtype) {
 // Loads module, executing argument function if it's present
 int loadModule(ModuleListEntry *mod) {
   int ret, iopret = 0;
+  uint32_t argLength = 0;
+  char *argStr = NULL;
 
   DPRINTF("devices: loading %s\n", mod->name);
 
-  // If module has an arugment function, execute it
+  // If module has an argument function, execute it
   if (mod->argumentFunction != NULL) {
-    mod->argStr = mod->argumentFunction(&mod->argLength);
-    if (mod->argStr == NULL)
+    argStr = mod->argumentFunction(&argLength);
+    if (!argStr)
       return -EINVAL;
   }
 
-  ret = SifExecModuleBuffer(mod->irx, *mod->size, mod->argLength, mod->argStr, &iopret);
+  ret = SifExecModuleBuffer(mod->irx, *mod->size, argLength, argStr, &iopret);
+  free(argStr);
   if (ret >= 0)
     ret = 0;
   if (iopret == 1)

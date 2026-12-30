@@ -196,10 +196,41 @@ int launchTarget(Target *target, ArgumentList *arguments) {
   if (updateLastLaunchedTitle(target))
     DPRINTF("neutrino: error: failed to update last launched title\n");
 
+  // Enter PS2 mode before non-dvr Neutrino launches and reload modules for -qb
+  if (strcmp(effectiveBSD, BSD_DVR) != 0 && isPSXMode()) {
+    int pfsELF = !strncmp(neutrinoPath, "pfs", 3);
+    DeviceType elfDevice = pfsELF ? Device_HDD : guessDeviceType(neutrinoPath);
+    DPRINTF("neutrino: entering PS2 mode before launch\n");
+    if (enterPS2Mode())
+      return -EIO;
+    int res = loadDeviceModules(Device_Basic);
+    if (res)
+      return res;
+    if (dev->type != Device_DVR) {
+      res = loadDeviceModules(dev->type);
+      if (res)
+        return res;
+    }
+    if (elfDevice != Device_None && elfDevice != Device_DVR && !isDeviceLoaded(elfDevice)) {
+      res = loadDeviceModules(elfDevice);
+      if (res)
+        return res;
+    }
+    if (dev->type == Device_HDD && remountHDLMetadata(dev))
+      return -EIO;
+    if (pfsELF && findNeutrinoELF(neutrinoPath))
+      return -ENOENT;
+  }
+
+  resolvePathArgsForLaunch(arguments, dev);
+
   // Cleanup storage devices before loading Neutrino
   cleanupAllBackends(neutrinoPath);
-  if (!strncmp(getNHDDLRawRoot(), "hdd", 3) && strncmp(getNHDDLRoot(), neutrinoPath, 4))
-    cleanupRootMount(); // Do not unmount NHDDL root if Neutrino is on CWD
+  if (!strncmp(getNHDDLRawRoot(), "hdd", 3)) {
+    const char *root = getNHDDLRoot();
+    if (root && strncmp(root, neutrinoPath, 5))
+      cleanupRootMount(); // Do not unmount NHDDL root if Neutrino is on CWD
+  }
 
   DPRINTF("neutrino: mounting VMC on MMCE devices\n");
   mmceMountVMC(target->id, neutrinoPath);
@@ -207,30 +238,6 @@ int launchTarget(Target *target, ArgumentList *arguments) {
   char fullPathBuf[PATH_MAX];
   if (!getTargetFullPath(target, fullPathBuf, sizeof(fullPathBuf)))
     overrideArgument(arguments, isoArgument, fullPathBuf);
-
-  resolvePathArgsForLaunch(arguments, dev);
-
-  // Enter PS2 mode before non-dvr Neutrino launches and reload modules for -qb
-  if (strcmp(effectiveBSD, BSD_DVR) != 0 && isPSXMode()) {
-    DPRINTF("neutrino: entering PS2 mode before launch\n");
-    if (enterPS2Mode())
-      return -EIO;
-    // HDL drops -qb, other BSDs need modules for -qb
-    if (dev->type != Device_HDD) {
-      int res = loadDeviceModules(Device_Basic);
-      if (res)
-        return res;
-      const char *root = getNHDDLRawRoot();
-      if (root && root[0]) {
-        DeviceType rootType = guessDeviceType(root);
-        if (rootType != Device_None && rootType != Device_Basic && rootType != dev->type)
-          loadDeviceModules(rootType);
-      }
-      res = loadDeviceModules(dev->type);
-      if (res)
-        return res;
-    }
-  }
 
   // Assemble argv
   DPRINTF("neutrino: assembling argv\n");

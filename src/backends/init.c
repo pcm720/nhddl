@@ -66,42 +66,31 @@ static int initDevice(struct BackendDevice *slot, DeviceType type, int probeAtte
 // Returns number of devices added, or negative on error.
 // If the backend for this type is already initialized, returns 0 without adding duplicate devices.
 // If skipDeviceInit is 1, will skip initializing device modules
-// If the device list was invalidated (e.g. conflict reinit), the high bit is set so UI can reload views (e.g. return value & LIST_INVALIDATED).
 int initBackend(DeviceType device, int skipDeviceInit) {
   if (device == Device_None)
     return 0;
 
   if (getBackendDeviceCountByType(device) > 0)
-    return 0;  // Already initialized for this type; ignore to avoid duplicate devices
+    return 0; // Already initialized for this type. Ignore to avoid duplicate devices
 
-  int listInvalidated = 0;
   if (!skipDeviceInit) {
     DeviceType conflict = getConflictingDeviceTypes(device);
-    if (conflict != Device_None) {
-      // Refuse to init backend if our root is on conflicting device
-      const char *root = getNHDDLRawRoot();
-      if (root && root[0] && (guessDeviceType(root) & conflict))
-        return -EINVAL;
+    // Refuse to init backend if our root is on a conflicting device
+    const char *root = getNHDDLRawRoot();
+    if (conflict && root && root[0] && (guessDeviceType(root) & conflict))
+      return -EINVAL;
 
-      int n = getBackendDeviceCount();
-      for (int i = 0; i < n; i++) {
-        if (backendDevices[i].type & conflict) {
-          cleanupAllBackends(NULL);
-          removeConflictingBackends(conflict);
-          listInvalidated = 1;
-          break;
-        }
-      }
-    }
-    if (loadDeviceModules(device))
+    int hadConflict = isDeviceLoaded(conflict);
+    int ret = loadDeviceModules(device);
+    if (hadConflict && !isDeviceLoaded(conflict))
+      removeConflictingBackends(conflict);
+    if (ret)
       return -EIO;
-    if (listInvalidated)
-      rescanAllBackendDevices(0);
   }
 
   int nextSlot = getBackendDeviceCount();
   if (nextSlot >= MAX_DEVICES)
-    return listInvalidated ? (0 | LIST_INVALIDATED) : 0;
+    return 0;
 
   struct BackendDevice *slot = &backendDevices[nextSlot];
   int added = 0;
@@ -114,9 +103,7 @@ int initBackend(DeviceType device, int skipDeviceInit) {
     added = initDevice(slot, device, (skipDeviceInit) ? 1 : getProbeDelayWithDefaults());
   }
 
-  if (added < 0)
-    return added;
-  return added | (listInvalidated ? LIST_INVALIDATED : 0);
+  return added;
 }
 
 // Initializes device, backend and target for the given image path for forwarder boot and returns target.

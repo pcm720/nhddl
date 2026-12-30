@@ -82,6 +82,8 @@ int findNeutrinoELF(char path[PATH_MAX]) {
     if (!dev || dev->type == Device_None)
       break;
 
+    if (dev->type == Device_HDD && remountHDLMetadata(dev))
+      continue;
     if (dev->metadev)
       device = dev->metadev;
     else

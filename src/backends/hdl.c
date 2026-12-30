@@ -71,16 +71,14 @@ static char *readOPLConfig(const char *deviceMountpoint) {
   return partitionName;
 }
 
-// Creates BackendDevice for metadata device. deviceMountpoint is the HDL device (e.g. "hdd0:"). pfsMount is the PFS base (e.g. "pfs0:").
-static struct BackendDevice *createMetadataEntry(const char *deviceMountpoint, char *partitionPath, const char *pfsMount) {
-  struct BackendDevice *dev = malloc(sizeof(struct BackendDevice));
-  dev->scan = NULL;
-  dev->sync = NULL;
-  dev->cleanup = NULL;
-  dev->metadev = NULL;
+// Creates a metadata device from the PFS mountpoint (e.g. "pfs0:")
+static struct BackendDevice *createMetadataEntry(const char *partitionPath, const char *pfsMount) {
+  struct BackendDevice *dev = calloc(1, sizeof(struct BackendDevice));
+  if (!dev) {
+    unmountPFSPartition(pfsMount);
+    return NULL;
+  }
   dev->type = Device_HDD;
-  dev->index = 0;
-  dev->titles = NULL;
 
   if (strstr(partitionPath, ":__common")) {
     // Append /OPL for __common partition
@@ -88,20 +86,20 @@ static struct BackendDevice *createMetadataEntry(const char *deviceMountpoint, c
     if (dev->mountpoint) {
       strcpy(dev->mountpoint, pfsMount);
       strcat(dev->mountpoint, "/OPL");
-    } else {
-      free(dev);
-      return NULL;
     }
   } else
     dev->mountpoint = strdup(pfsMount);
 
-  if (dev->mountpoint)
-    DPRINTF("backends/hdl: using %s for HDL metadata\n", dev->mountpoint);
+  if (!dev->mountpoint) {
+    unmountPFSPartition(pfsMount);
+    free(dev);
+    return NULL;
+  }
+  DPRINTF("backends/hdl: using %s for HDL metadata\n", dev->mountpoint);
   return dev;
 }
 
 // Mounts PFS partition with OPL metadata for the given HDL device.
-// pfsNumber might be overridden if partition is already mounted as NHDDL root
 static struct BackendDevice *mountMetadataPartition(const char *deviceMountpoint) {
   char *pfsMount = NULL;
 
@@ -113,7 +111,7 @@ static struct BackendDevice *mountMetadataPartition(const char *deviceMountpoint
       DPRINTF("backends/hdl: warning: failed to mount %s, will try fallbacks\n", oplPartition);
     else {
       DPRINTF("backends/hdl: mounted %s as %s\n", oplPartition, pfsMount);
-      struct BackendDevice *dev = createMetadataEntry(deviceMountpoint, oplPartition, pfsMount);
+      struct BackendDevice *dev = createMetadataEntry(oplPartition, pfsMount);
       free(pfsMount);
       free(oplPartition);
       return dev;
@@ -127,7 +125,7 @@ static struct BackendDevice *mountMetadataPartition(const char *deviceMountpoint
   pfsMount = mountPFSPartition(partitionBuf, FIO_MT_RDWR);
   if (pfsMount) {
     DPRINTF("backends/hdl: mounted %s as %s\n", partitionBuf, pfsMount);
-    struct BackendDevice *dev = createMetadataEntry(deviceMountpoint, partitionBuf, pfsMount);
+    struct BackendDevice *dev = createMetadataEntry(partitionBuf, pfsMount);
     free(pfsMount);
     return dev;
   }
@@ -137,11 +135,21 @@ static struct BackendDevice *mountMetadataPartition(const char *deviceMountpoint
   pfsMount = mountPFSPartition(partitionBuf, FIO_MT_RDWR);
   if (pfsMount) {
     DPRINTF("backends/hdl: mounted %s as %s\n", partitionBuf, pfsMount);
-    struct BackendDevice *dev = createMetadataEntry(deviceMountpoint, partitionBuf, pfsMount);
+    struct BackendDevice *dev = createMetadataEntry(partitionBuf, pfsMount);
     free(pfsMount);
     return dev;
   }
   return NULL;
+}
+
+int remountHDLMetadata(struct BackendDevice *device) {
+  if (!device->metadev)
+    device->metadev = mountMetadataPartition(device->mountpoint);
+  if (!device->metadev) {
+    DPRINTF("backends/hdl: failed to mount PFS partition on %s\n", device->mountpoint);
+    return -ENODEV;
+  }
+  return 0;
 }
 
 static void syncHDL(struct BackendDevice *device) {
@@ -156,9 +164,8 @@ static void cleanupHDL(struct BackendDevice *device, const char *launchPath) {
   char pfsBase[6];
   if (!device || !device->metadev || !device->metadev->mountpoint || getMountpointFromPath(device->metadev->mountpoint, pfsBase, sizeof(pfsBase)))
     return;
-  // Refuse to unmount if the PFS mount is used as Neutrino path or NHDDL root
-  const char *path = launchPath ? launchPath : getNeutrinoPath();
-  if (path && !strncmp(path, pfsBase, 4)) {
+  // Refuse to unmount if the PFS mount is used as Neutrino path
+  if (launchPath && !strncmp(launchPath, pfsBase, 5)) {
     DPRINTF("backends/hdl: not unmounting %s\n", pfsBase);
     return;
   }
@@ -200,7 +207,6 @@ int initHDL(struct BackendDevice *slot) {
       continue;
     }
 
-    slot->type = Device_HDD;
     slot->mountpoint = strdup(path);
     if (!slot->mountpoint)
       return -ENOMEM;
@@ -209,14 +215,13 @@ int initHDL(struct BackendDevice *slot) {
     slot->sync = &syncHDL;
     slot->cleanup = &cleanupHDL;
     slot->titles = NULL;
-    slot->metadev = mountMetadataPartition(path);
-    if (!slot->metadev) {
-      DPRINTF("backends/hdl: failed to mount PFS partition on %s\n", path);
+    if (remountHDLMetadata(slot)) {
       free(slot->mountpoint);
       slot->mountpoint = NULL;
       slot->type = Device_None;
       continue;
     }
+    slot->type = Device_HDD;
     DPRINTF("backends/hdl: found device %s\n", slot->mountpoint);
     return 1;
   }
@@ -287,8 +292,10 @@ Target *scanPartition(char *deviceMountpoint, char *partitionName, uint32_t star
 int findHDLTargets(struct BackendDevice *device, int rebuildCache) {
   if (!device || !device->mountpoint)
     return -ENODEV;
-  if (device->titles)
-    freeTargetList(device->titles);
+  freeBackendDeviceTitles(device);
+  int restore = remountHDLMetadata(device);
+  if (restore)
+    return restore;
   device->titles = calloc(1, sizeof(TargetList));
   if (!device->titles)
     return -ENOMEM;

@@ -54,26 +54,11 @@ static void initMissingEnabledBackends(void) {
     if (getBackendDeviceCountByType(types[i]) > 0)
       continue;
     int r = initBackend(types[i], 0);
-    if (r < 0 && (r & 0x7fffffff) != 0) {
+    if (r < 0) {
       setResultError(uiStr(UI_STR_DEVICE_INIT_FAILED));
       DPRINTF("worker: initBackend failed for type %d\n", (int)types[i]);
     }
   }
-}
-
-static void runInitList(void) {
-  removeBackendsDisabledInConfig();
-  initMissingEnabledBackends();
-
-  int n = getBackendDeviceCount();
-  for (int i = 0; i < n; i++) {
-    struct BackendDevice *dev = getBackendDeviceAt(i);
-    DPRINTF("ui/worker: scanning %s\n", dev->mountpoint);
-    if (dev->scan && !dev->titles)
-      scanBackendDevice(dev, 0);
-  }
-
-  s_result.listChanged = 1;
 }
 
 static void runLoadCover(void) {
@@ -139,16 +124,14 @@ static void workerThread(void *arg) {
 
     switch (job) {
     case WorkerJob_InitList:
-      runInitList();
+    case WorkerJob_Rescan:
+      runRescan(0);
       break;
     case WorkerJob_LoadCover:
       runLoadCover();
       break;
     case WorkerJob_SaveConfig:
       runSaveConfig();
-      break;
-    case WorkerJob_Rescan:
-      runRescan(0);
       break;
     case WorkerJob_RebuildCache:
       runRescan(1);

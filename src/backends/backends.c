@@ -18,19 +18,18 @@ struct BackendDevice backendDevices[MAX_DEVICES];
 
 // Device types that can be enabled in config (one bit each). Order determines iteration.
 static const DeviceType enabledDeviceTypeBits[] = {
-  Device_MMCE,
-  Device_ATA,
-  Device_HDD,
-  Device_USB,
-  Device_UDPFS,
-  Device_MX4SIO,
-  Device_iLink,
-  Device_SMB,
-  Device_NFS,
-  Device_DVR,
+    Device_MMCE,   //
+    Device_ATA,    //
+    Device_HDD,    //
+    Device_USB,    //
+    Device_UDPFS,  //
+    Device_MX4SIO, //
+    Device_iLink,  //
+    Device_SMB,    //
+    Device_NFS,    //
+    Device_DVR,
 };
-static const int numEnabledDeviceTypeBits =
-    (int)(sizeof(enabledDeviceTypeBits)/sizeof(enabledDeviceTypeBits[0]));
+static const int numEnabledDeviceTypeBits = (int)(sizeof(enabledDeviceTypeBits) / sizeof(enabledDeviceTypeBits[0]));
 
 int getBackendDeviceCount(void) {
   int i = 0;
@@ -87,97 +86,51 @@ Target *getLastLaunchedTarget(void) {
   return getTargetByIdx(bestDevice->titles, bestDevice->lastLaunchedTitleIdx);
 }
 
-static void destroyBackendDeviceEntry(struct BackendDevice *d) {
-  if (!d || d->type == Device_None)
+static void freeMetadataDevice(struct BackendDevice *device) {
+  if (!device->metadev)
     return;
-  if (d->sync)
-    d->sync(d);
-  if (d->cleanup)
-    d->cleanup(d, NULL);
-  freeBackendDeviceTitles(d);
-  if (d->metadev) {
-    if (d->metadev->mountpoint) {
-      free(d->metadev->mountpoint);
-      d->metadev->mountpoint = NULL;
-    }
-    free(d->metadev);
-    d->metadev = NULL;
-  }
-  if (d->mountpoint) {
-    free(d->mountpoint);
-    d->mountpoint = NULL;
-  }
-  d->type = Device_None;
-  d->scan = NULL;
-  d->sync = NULL;
-  d->cleanup = NULL;
-  d->lastLaunchedTitleIdx = -1;
-  d->lastLaunchedTimestamp = 0;
+  free(device->metadev->mountpoint);
+  free(device->metadev);
+  device->metadev = NULL;
 }
 
-// Remove backends for device types the user disabled in config; compact the array.
-void removeBackendsDisabledInConfig(void) {
-  DeviceType enabled = getEnabledDevices();
+void invalidateBackendMounts(void) {
+  for (int i = 0; i < MAX_DEVICES && backendDevices[i].type != Device_None; i++)
+    freeMetadataDevice(&backendDevices[i]);
+}
+
+static void removeBackends(DeviceType mask) {
 
   int write = 0;
   for (int read = 0; read < MAX_DEVICES; read++) {
     if (backendDevices[read].type == Device_None)
       break;
-    if (!(enabled & backendDevices[read].type)) {
-      destroyBackendDeviceEntry(&backendDevices[read]);
+    struct BackendDevice *device = &backendDevices[read];
+    if (mask & device->type) {
+      if (device->sync)
+        device->sync(device);
+      if (device->cleanup)
+        device->cleanup(device, NULL);
+      freeBackendDeviceTitles(device);
+      freeMetadataDevice(device);
+      free(device->mountpoint);
+      *device = (struct BackendDevice){0};
       continue;
     }
     if (write != read) {
-      backendDevices[write] = backendDevices[read];
-      backendDevices[read].type = Device_None;
-      backendDevices[read].mountpoint = NULL;
-      backendDevices[read].scan = NULL;
-      backendDevices[read].sync = NULL;
-      backendDevices[read].cleanup = NULL;
-      backendDevices[read].metadev = NULL;
-      backendDevices[read].lastLaunchedTitleIdx = -1;
-      backendDevices[read].lastLaunchedTimestamp = 0;
+      backendDevices[write] = *device;
+      *device = (struct BackendDevice){0};
+      TargetList *titles = backendDevices[write].titles;
+      for (Target *title = titles ? titles->first : NULL; title; title = title->next)
+        title->device = &backendDevices[write];
     }
     write++;
   }
-  for (int i = write; i < MAX_DEVICES; i++)
-    backendDevices[i].type = Device_None;
 }
 
-// Remove backends whose type is in the conflict mask; compact array so no holes
-void removeConflictingBackends(DeviceType conflictMask) {
-  int write = 0;
-  for (int read = 0; read < MAX_DEVICES; read++) {
-    if (backendDevices[read].type == Device_None)
-      break;
-    if (conflictMask & backendDevices[read].type) {
-      freeBackendDeviceTitles(&backendDevices[read]);
-      backendDevices[read].type = Device_None;
-      backendDevices[read].mountpoint = NULL;
-      backendDevices[read].scan = NULL;
-      backendDevices[read].sync = NULL;
-      backendDevices[read].cleanup = NULL;
-      backendDevices[read].metadev = NULL;
-      backendDevices[read].lastLaunchedTitleIdx = -1;
-      backendDevices[read].lastLaunchedTimestamp = 0;
-      continue;
-    }
-    if (write != read) {
-      backendDevices[write] = backendDevices[read];
-      backendDevices[read].type = Device_None;
-      backendDevices[read].mountpoint = NULL;
-      backendDevices[read].scan = NULL;
-      backendDevices[read].sync = NULL;
-      backendDevices[read].cleanup = NULL;
-      backendDevices[read].metadev = NULL;
-      backendDevices[read].lastLaunchedTitleIdx = -1;
-      backendDevices[read].lastLaunchedTimestamp = 0;
-    }
-    write++;
-  }
-  for (int i = write; i < MAX_DEVICES; i++)
-    backendDevices[i].type = Device_None;
-}
+void removeBackendsDisabledInConfig(void) { removeBackends(~getEnabledDevices()); }
+
+void removeConflictingBackends(DeviceType conflictMask) { removeBackends(conflictMask); }
 
 void freeAllBackendTitles(void) {
   for (int i = 0; i < MAX_DEVICES && backendDevices[i].type != Device_None; i++)

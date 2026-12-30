@@ -6,9 +6,6 @@
 
 #define MAX_DEVICES 20
 
-// If conflict reinit occurred, initBackend return value has this set so UI can reload (e.g. (return & LIST_INVALIDATED)).
-#define LIST_INVALIDATED 0x80000000
-
 // Must scan the device for titles and fill device->titles
 typedef int (*titleScanFunc)(struct BackendDevice *device, int rebuildCache);
 // Must sync the device (e.g. flush PFS for HDL)
@@ -53,7 +50,6 @@ void updateTargetFlagsAndPersist(struct BackendDevice *device, Target *target, u
 // Returns number of devices added, or negative on error.
 // If the backend for this type is already initialized, returns 0 without adding duplicate devices.
 // If skipDeviceInit is 1, will skip initializing device modules
-// If the device list was invalidated (e.g. conflict reinit), the high bit is set so UI can reload views (e.g. return value & LIST_INVALIDATED).
 int initBackend(DeviceType device, int skipDeviceInit);
 // Initializes device, backend and target for the given image path for forwarder boot and returns target.
 // Returns NULL on error.
@@ -75,6 +71,10 @@ int getSupportedDeviceTypesArray(DeviceType *out, int maxCount);
 // Runs cleanup on all backend devices (unmount PFS, etc.). Call before launch, exit, or IOP reboot.
 // Pass the resolved ELF path before launch to preserve its mount, or NULL otherwise.
 void cleanupAllBackends(const char *launchPath);
+// Drops cached metadata mounts after an IOP reset.
+void invalidateBackendMounts(void);
+// Remounts HDL metadata partition if the mount was invalidated.
+int remountHDLMetadata(struct BackendDevice *device);
 
 //
 // Device-specific scanning (take BackendDevice *, operate on device->titles)
