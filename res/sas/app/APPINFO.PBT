@@ -42,26 +42,9 @@ RETURN -1
     EXIT 0
 
 :APP_CONFIG
-
     SETTITLE "$TITLE$ Config:"
-    ADDWIDGET "LABEL" "Choose up to 2 devices for NHDDL"
-    ADDWIDGET "LABEL" "to load ISO's from."
-    ADDWIDGET "CHOICE" "Device 1:" "First device for NHDDL to scan for ISOs" "BM.APPCNF_APP_NHDDL_DEV1" "None" "ATA" "HDL" "MMCE" "MX4SIO" "USB" "iLINK" "UDPBD"
-    ADDWIDGET "CHOICE" "Device 2:" "Second device for NHDDL to scan for ISOs" "BM.APPCNF_APP_NHDDL_DEV2" "None" "ATA" "HDL" "MMCE" "MX4SIO" "USB" "iLINK" "UDPBD"
-    ADDWIDGET "CHOICE" "Device 3:" "Third device for NHDDL to scan for ISOs" "BM.APPCNF_APP_NHDDL_DEV3" "None" "ATA" "HDL" "MMCE" "MX4SIO" "USB" "iLINK" "UDPBD"
-    ADDWIDGET "LABEL" ""
-    ADDWIDGET "CALL" "Delete $TITLE$ variables." "Deletes $TITLE$ variables from BootManager" "$ARG0$" "DEL_CFG"
-    SAVEVARS "BM.APPCNF*" "$BM.BM_PATH$/CONFIG/APPCNF.PBT"
-    EXIT 0
-
-:DEL_CFG
-    CLEARWIDGETS
-    SKIPBACK
-    UNSET "BM.APPCNF_APP_NHDDL_DEV1"
-    UNSET "BM.APPCNF_APP_NHDDL_DEV2"
-    UNSET "BM.APPCNF_APP_NHDDL_DEV3"
-    SAVEVARS "BM.APPCNF*" "$BM.BM_PATH$/CONFIG/APPCNF.PBT"
-    GOTO "APP_CONFIG"
+    ADDWIDGET "LABEL" "Open NHDDL and press Start."
+    ADDWIDGET "LABEL" "Choose Enabled devices, then Save and apply options."
     EXIT 0
 
 :INSTALL
@@ -169,61 +152,5 @@ RETURN -1
     GOTO "RUN_COMP_MODE"
 
 :RUN_COMP_MODE
-
-    # DEVICE 1
-    IF EQU "$BM.APPCNF_APP_NHDDL_DEV1$" "0"
-        SET "DEV1" ""
-    ELSEIF EQU "$BM.APPCNF_APP_NHDDL_DEV1$" "1"
-        SET "DEV1" "-device=ata"
-    ELSEIF EQU "$BM.APPCNF_APP_NHDDL_DEV1$" "2"
-        SET "DEV1" "-device=hdl"
-    ELSEIF EQU "$BM.APPCNF_APP_NHDDL_DEV1$" "3"
-        SET "DEV1" "-device=mmce"
-    ELSEIF EQU "$BM.APPCNF_APP_NHDDL_DEV1$" "4"
-        SET "DEV1" "-device=mx4sio"
-    ELSEIF EQU "$BM.APPCNF_APP_NHDDL_DEV1$" "5"
-        SET "DEV1" "-device=usb"
-    ELSEIF EQU "$BM.APPCNF_APP_NHDDL_DEV1$" "6"
-        SET "DEV1" "-device=ilink"
-    ELSEIF EQU "$BM.APPCNF_APP_NHDDL_DEV1$" "7"
-        SET "DEV1" "-device=udpfs -ip_addr=$BM.CNF_NET_IP0$.$BM.CNF_NET_IP1$.$BM.CNF_NET_IP2$.$BM.CNF_NET_IP3$"
-    ENDIF
-    # DEVICE 2
-    IF EQU "$BM.APPCNF_APP_NHDDL_DEV2$" "0"
-        SET "DEV2" ""
-    ELSEIF EQU "$BM.APPCNF_APP_NHDDL_DEV2$" "1"
-        SET "DEV2" "-device=ata"
-    ELSEIF EQU "$BM.APPCNF_APP_NHDDL_DEV2$" "2"
-        SET "DEV2" "-device=hdl"
-    ELSEIF EQU "$BM.APPCNF_APP_NHDDL_DEV2$" "3"
-        SET "DEV2" "-device=mmce"
-    ELSEIF EQU "$BM.APPCNF_APP_NHDDL_DEV2$" "4"
-        SET "DEV2" "-device=mx4sio"
-    ELSEIF EQU "$BM.APPCNF_APP_NHDDL_DEV2$" "5"
-        SET "DEV2" "-device=usb"
-    ELSEIF EQU "$BM.APPCNF_APP_NHDDL_DEV2$" "6"
-        SET "DEV2" "-device=ilink"
-    ELSEIF EQU "$BM.APPCNF_APP_NHDDL_DEV2$" "7"
-        SET "DEV2" "-device=udpfs -ip_addr=$BM.CNF_NET_IP0$.$BM.CNF_NET_IP1$.$BM.CNF_NET_IP2$.$BM.CNF_NET_IP3$"
-    ENDIF
-    # DEVICE 3
-    IF EQU "$BM.APPCNF_APP_NHDDL_DEV3$" "0"
-        SET "DEV3" ""
-    ELSEIF EQU "$BM.APPCNF_APP_NHDDL_DEV3$" "1"
-        SET "DEV3" "-device=ata"
-    ELSEIF EQU "$BM.APPCNF_APP_NHDDL_DEV3$" "2"
-        SET "DEV3" "-device=hdl"
-    ELSEIF EQU "$BM.APPCNF_APP_NHDDL_DEV3$" "3"
-        SET "DEV3" "-device=mmce"
-    ELSEIF EQU "$BM.APPCNF_APP_NHDDL_DEV3$" "4"
-        SET "DEV3" "-device=mx4sio"
-    ELSEIF EQU "$BM.APPCNF_APP_NHDDL_DEV3$" "5"
-        SET "DEV3" "-device=usb"
-    ELSEIF EQU "$BM.APPCNF_APP_NHDDL_DEV3$" "6"
-        SET "DEV3" "-device=ilink"
-    ELSEIF EQU "$BM.APPCNF_APP_NHDDL_DEV3$" "7"
-        SET "DEV3" "-device=udpfs -ip_addr=$BM.CNF_NET_IP0$.$BM.CNF_NET_IP1$.$BM.CNF_NET_IP2$.$BM.CNF_NET_IP3$"
-    ENDIF
-
-    LOADEXEC "PBAT" "$BM.SCRIPTS$/LOADEXEC.PBT" "$PWD$/$ELF$" "$DEV1$ $DEV2$ $DEV3$"
+    LOADEXEC "PBAT" "$BM.SCRIPTS$/LOADEXEC.PBT" "$PWD$/$ELF$"
     EXIT 0
