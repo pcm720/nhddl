@@ -69,15 +69,15 @@ static int getNeutrinoDirectory(char *out, size_t outSize, const char *path) {
 }
 
 // Assembles argument lists into argv for loader.elf.
-// Expects argv[0] to hold the ELF path, with room for arguments->total more entries.
-// Known path args with empty values are skipped
-static int assembleArgv(ArgumentList *arguments, char **argv[]) {
+// Expects argv to hold the ELF path and the selected ISO, with room for arguments->total more entries.
+// Known path args with empty values and `dvd` argument are skipped
+static int assembleArgv(ArgumentList *arguments, char *argv[]) {
   Argument *curArg = arguments->first;
-  int argCount = 1; // argv[0] is always neutrino.elf
+  int argCount = 2;
   int argSize = 0;
 
   while (curArg != NULL) {
-    if (!curArg->isDisabled) {
+    if (!curArg->isDisabled && strcmp(curArg->arg, isoArgument)) {
       int emptyVal = !curArg->value || !curArg->value[0];
       if (neutrinoIsPathArg(curArg->arg) && emptyVal) {
         curArg = curArg->next;
@@ -91,15 +91,11 @@ static int assembleArgv(ArgumentList *arguments, char **argv[]) {
       else
         snprintf(value, argSize, "-%s=%s", curArg->arg, curArg->value);
 
-      (*argv)[argCount] = value;
+      argv[argCount] = value;
       argCount++;
     }
     curArg = curArg->next;
   }
-
-  // Free unused memory
-  if (argCount != arguments->total)
-    *argv = realloc(*argv, argCount * sizeof(char *));
 
   return argCount;
 }
@@ -128,20 +124,38 @@ static void resolvePathArgsForLaunch(ArgumentList *arguments, struct BackendDevi
 // Launches target, passing arguments to Neutrino.
 // Expects arguments to be initialized
 int launchTarget(Target *target, ArgumentList *arguments) {
+  if (!target || !target->device || !target->path || !target->path[0] || !arguments)
+    return -EINVAL;
+
+  struct BackendDevice *dev = target->device;
+  char fullPathBuf[PATH_MAX];
+  // Neturino uses the hdl: mountpoint for HDL BSD
+  if (dev->type == Device_HDD) {
+    int len = snprintf(fullPathBuf, sizeof(fullPathBuf), "hdl:%s", target->path);
+    if (len < 0 || (size_t)len >= sizeof(fullPathBuf))
+      return -ENAMETOOLONG;
+  } else if (!dev->mountpoint || !dev->mountpoint[0]) {
+    DPRINTF("neutrino: target has no device mountpoint\n");
+    return -EINVAL;
+  } else if (getTargetFullPath(target, fullPathBuf, sizeof(fullPathBuf))) {
+    DPRINTF("neutrino: failed to build target path for %s\n", target->path);
+    return -ENAMETOOLONG;
+  }
+
   char neutrinoPath[PATH_MAX];
   if (findNeutrinoELF(neutrinoPath))
     return -ENOENT;
 
   // Get default BSD
   char *bsdValue;
-  struct BackendDevice *dev = target->device;
   switch (dev->type) {
   case Device_MMCE:
     bsdValue = BSD_MMCE;
     break;
   case Device_HDD:
-    // Disable quickboot for HDL, BSD is set by Device_ATA case
     overrideArgument(arguments, bsdfsArgument, BSDFS_HDL);
+    bsdValue = BSD_ATA;
+    break;
   case Device_ATA:
     bsdValue = BSD_ATA;
     break;
@@ -177,13 +191,19 @@ int launchTarget(Target *target, ArgumentList *arguments) {
   else
     overrideArgument(arguments, qbArgument, "");
 
-  // Effective BSD: enabled CNF entry wins over device default
+  // Use the backend for network config and PSX mode selection unless CNF overrides it
   Argument *bsdArg = getArgument(arguments, bsdArgument);
   const char *effectiveBSD = bsdValue;
-  if (bsdArg && !bsdArg->isDisabled && bsdArg->value && bsdArg->value[0])
-    effectiveBSD = bsdArg->value;
-  else
+  if (bsdArg && !bsdArg->isDisabled && bsdArg->value && bsdArg->value[0]) {
+    // Neutrino still detects the driver when explicitly given -bsd=no
+    if (dev->type == Device_HDD || strcmp(bsdArg->value, "no"))
+      effectiveBSD = bsdArg->value;
+  } else if (dev->type == Device_HDD) {
     neutrinoArgMarshalValue(bsdArgument, bsdValue, 1, arguments);
+  } else {
+    while (getArgument(arguments, bsdArgument))
+      removeArgument(arguments, bsdArgument);
+  }
 
   char neutrinoDir[PATH_MAX];
   if (!getNeutrinoDirectory(neutrinoDir, sizeof(neutrinoDir), neutrinoPath)) {
@@ -235,15 +255,14 @@ int launchTarget(Target *target, ArgumentList *arguments) {
   DPRINTF("neutrino: mounting VMC on MMCE devices\n");
   mmceMountVMC(target->id, neutrinoPath);
 
-  char fullPathBuf[PATH_MAX];
-  if (!getTargetFullPath(target, fullPathBuf, sizeof(fullPathBuf)))
-    overrideArgument(arguments, isoArgument, fullPathBuf);
-
   // Assemble argv
   DPRINTF("neutrino: assembling argv\n");
-  char **argv = malloc(((arguments->total) + 1) * sizeof(char *));
+  char **argv = malloc((arguments->total + 2) * sizeof(char *));
   argv[0] = strdup(neutrinoPath);
-  int argCount = assembleArgv(arguments, &argv);
+  size_t dvdArgSize = sizeof("-dvd=") + strlen(fullPathBuf);
+  argv[1] = malloc(dvdArgSize);
+  snprintf(argv[1], dvdArgSize, "-dvd=%s", fullPathBuf);
+  int argCount = assembleArgv(arguments, argv);
 
   DPRINTF("neutrino: launching %s (%s) with arguments:\n", target->name, target->id ? target->id : "no title ID");
   for (int i = 0; i < argCount; i++)

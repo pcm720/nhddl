@@ -349,7 +349,7 @@ For **known path arguments** (`mc0`, `mc1`, `ata0`, `ata0id`, `ata1`), CNF shoul
 Empty known path arguments (enabled `mc0` with no value) are kept in CNF for per-title overrides but are not passed on launch.
 
 Ensure that paths are as short as possible as the combined length of all arguments cannot exceed approximately 255 characters. If this limit is exceeded, arguments will be truncated when passed to Neutrino, potentially causing unpredictable results such as returning to the PS2 menu or ignoring some arguments.  
-Note that NHDDL always adds `-bsd=<>` and `-dvd=<full path to ISO>`, and usually `-qb` (except HDL), which reduces the actual allowable length below 255 characters.
+NHDDL always supplies `-dvd` from the selected title and ignores `dvd` entries in these argument files.
 
 _For a list of valid arguments, see Neutrino README._
 
