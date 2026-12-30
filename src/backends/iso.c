@@ -6,6 +6,7 @@
 #include "backends/title_id.h"
 #include "devices/utils.h"
 #include "dprintf.h"
+#include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <ps2sdkapi.h>
@@ -17,7 +18,7 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
-int _findISO(DIR *directory, TargetList *result, struct BackendDevice *device);
+static int scanISODirectory(DIR *directory, TargetList *result, struct BackendDevice *device, int depth);
 static int processTitleID(TargetList *result, struct BackendDevice *device, int rebuildCache);
 
 // Directories to skip when browsing for ISOs
@@ -25,9 +26,7 @@ const char *ignoredDirs[] = {
     "nhddl", "neutrino", "APPS", "ART", "CFG", "CHT", "LNG", "THM", "VMC", "XEBPLUS", "MemoryCards", "bbnl",
 };
 
-// Used by _findISO to limit recursion depth
 #define MAX_SCAN_DEPTH 6
-static int curRecursionLevel = 1;
 
 // Scans given storage device and fills device->titles with valid launch candidates
 // Returns 0 if successful, non-zero if no targets were found or an error occurs
@@ -41,7 +40,6 @@ int findISO(struct BackendDevice *device, int rebuildCache) {
     return -ENOMEM;
   TargetList *result = device->titles;
 
-  curRecursionLevel = 1;
   DIR *directory = opendir(device->mountpoint);
   if (directory == NULL) {
     DPRINTF("backends/iso: failed to open %s\n", device->mountpoint);
@@ -49,8 +47,13 @@ int findISO(struct BackendDevice *device, int rebuildCache) {
     device->titles = NULL;
     return -ENODEV;
   }
-  chdir(device->mountpoint);
-  if (_findISO(directory, result, device)) {
+  if (chdir(device->mountpoint)) {
+    DPRINTF("backends/iso: failed to change directory to %s\n", device->mountpoint);
+    closedir(directory);
+    freeBackendDeviceTitles(device);
+    return -ENOENT;
+  }
+  if (scanISODirectory(directory, result, device, 2)) {
     closedir(directory);
     freeTargetList(device->titles);
     device->titles = NULL;
@@ -85,62 +88,69 @@ int findISO(struct BackendDevice *device, int rebuildCache) {
 }
 
 // Searches rootpath and adds discovered ISOs to TargetList
-int _findISO(DIR *directory, TargetList *result, struct BackendDevice *device) {
-  if (directory == NULL)
-    return -ENOENT;
-
+static int scanISODirectory(DIR *directory, TargetList *result, struct BackendDevice *device, int depth) {
   // Read directory entries
   struct dirent *entry;
   char *fileext;
-  char titlePath[PATH_MAX + 1];
-  if (!getcwd(titlePath, PATH_MAX + 1)) { // Initialize titlePath with current working directory
+  char titlePath[PATH_MAX];
+  if (!getcwd(titlePath, sizeof(titlePath))) {
     DPRINTF("backends/iso: failed to get cwd\n");
     return -ENOENT;
   }
-  int cwdLen = strlen(titlePath);     // Get the length of base path string
+  size_t cwdLen = strlen(titlePath);
+  if (!cwdLen || cwdLen >= sizeof(titlePath) - 1) {
+    DPRINTF("backends/iso: directory path too long\n");
+    return -ENAMETOOLONG;
+  }
   if (titlePath[cwdLen - 1] != '/') { // Add path separator if cwd doesn't have one
-    strcat(titlePath, "/");
-    cwdLen++;
+    titlePath[cwdLen++] = '/';
+    titlePath[cwdLen] = '\0';
   }
 
-  curRecursionLevel++;
-  if (curRecursionLevel == MAX_SCAN_DEPTH)
+  if (depth == MAX_SCAN_DEPTH)
     DPRINTF("backends/iso: max recursion limit reached, all directories in %s will be ignored\n", titlePath);
 
   while ((entry = readdir(directory)) != NULL) {
-    // Reset titlePath by ending string on base path
-    titlePath[cwdLen] = '\0';
-
     // Ignore .files and directories
     if (entry->d_name[0] == '.')
       continue;
+
+    size_t nameLen = strlen(entry->d_name);
+    if (nameLen >= sizeof(titlePath) - cwdLen) {
+      DPRINTF("backends/iso: skipping long path for %s\n", entry->d_name);
+      continue;
+    }
+    memcpy(titlePath + cwdLen, entry->d_name, nameLen + 1);
 
     // Check if the entry is a directory using d_type
     switch (entry->d_type) {
     case DT_DIR:
       // Ignore directories if max scan depth is reached
-      if (curRecursionLevel == MAX_SCAN_DEPTH)
+      if (depth == MAX_SCAN_DEPTH)
         continue;
 
       // Ignore special and invalid directories (non-ASCII paths seem to return '?' and cause crashes when used with opendir)
       if ((entry->d_name[0] == '$') || (entry->d_name[0] == '?'))
         continue;
 
-      for (int i = 0; i < sizeof(ignoredDirs)/sizeof(char *); i++) {
+      for (int i = 0; i < sizeof(ignoredDirs) / sizeof(char *); i++) {
         if (!strcmp(ignoredDirs[i], entry->d_name))
           goto next;
       }
 
-      // Generate full path, open dir and change cwd
-      strcat(titlePath, entry->d_name);
+      // Open directory and change cwd
       DIR *d = opendir(titlePath);
       if (d == NULL) {
         DPRINTF("backends/iso: failed to open %s for scanning\n", entry->d_name);
         continue;
       }
-      chdir(titlePath);
+      if (chdir(titlePath)) {
+        DPRINTF("backends/iso: failed to change directory to %s\n", titlePath);
+        closedir(d);
+        continue;
+      }
       // Process inner directory recursively
-      _findISO(d, result, device);
+      scanISODirectory(d, result, device, depth + 1);
       closedir(d);
 
     next:
@@ -149,9 +159,6 @@ int _findISO(DIR *directory, TargetList *result, struct BackendDevice *device) {
       // Make sure file has .iso extension
       fileext = strrchr(entry->d_name, '.');
       if (fileext && (!strcmp(fileext, ".iso") || !strcmp(fileext, ".ISO"))) {
-        // Generate full path
-        strcat(titlePath, entry->d_name);
-
         // Initialize target (store path relative to device mountpoint)
         Target *title = calloc(sizeof(Target), 1);
         title->prev = NULL;
@@ -203,8 +210,6 @@ int _findISO(DIR *directory, TargetList *result, struct BackendDevice *device) {
       }
     }
   }
-  curRecursionLevel--;
-
   return 0;
 }
 
@@ -266,7 +271,7 @@ static int processTitleID(TargetList *result, struct BackendDevice *device, int 
         curTarget->flags |= cached->flags;
     }
 
-    if (curTarget->id == NULL) {
+    if (!curTarget->id || !curTarget->id[0]) {
       DPRINTF("backends/iso: failed to get title ID for %s\n", curTarget->path);
       curTarget = freeTarget(result, curTarget);
       continue;

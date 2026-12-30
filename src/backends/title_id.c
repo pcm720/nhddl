@@ -2,8 +2,8 @@
 #include "dprintf.h"
 #include <errno.h>
 #include <fcntl.h>
-#include <limits.h>
 #include <ps2sdkapi.h>
+#include <stddef.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -18,7 +18,8 @@
 #define SYSTEM_CNF_NAME "SYSTEM.CNF;1"
 
 struct dirTOCEntry {
-  short length;
+  uint8_t length;
+  uint8_t extAttrLength;
   uint32_t fileLBA;         // 2
   uint32_t fileLBA_bigend;  // 6
   uint32_t fileSize;        // 10
@@ -34,12 +35,12 @@ struct dirTOCEntry {
 static unsigned char iso_buf[SECTOR_SIZE];
 
 // Reads Primary Volume Descriptor from specified LBA and extracts root directory LBA
-static int getPVD(int fd, uint32_t *lba, int *length);
+static int getPVD(int fd, uint32_t *lba, uint32_t *length);
 // Retrieves SYSTEM.CNF TOC entry using specified root directory TOC
-static struct dirTOCEntry *getTOCEntry(int fd, uint32_t tocLBA, int tocLength);
+static struct dirTOCEntry *getTOCEntry(int fd, uint32_t tocLBA, uint32_t tocLength);
 
 // Loads SYSTEM.CNF from ISO and extracts title ID
-char *getTitleID(char *path) {
+char *getTitleID(const char *path) {
   // Open ISO
   int fd = open(path, O_RDONLY);
   if (fd < 0) {
@@ -49,7 +50,7 @@ char *getTitleID(char *path) {
 
   // Get location of root directory entry
   uint32_t rootLBA = 0;
-  int rootLength = 0;
+  uint32_t rootLength = 0;
   if (getPVD(fd, &rootLBA, &rootLength)) {
     DPRINTF("backends/title_id: warning: %s: Failed to parse ISO PVD\n", path);
     close(fd);
@@ -64,51 +65,42 @@ char *getTitleID(char *path) {
     return NULL;
   }
 
-  // Seek to SYSTEM.CNF location and read file contents
+  // Read SYSTEM.CNF into the sector buffer with room for the terminator
   int64_t res = lseek64(fd, (int64_t)tocEntry->fileLBA * SECTOR_SIZE, SEEK_SET);
   if (res < 0) {
     DPRINTF("backends/title_id: warning: %s: Failed to seek to SYSTEM.CNF\n", path);
     close(fd);
     return NULL;
   }
-  char *systemCNF = malloc(tocEntry->length);
-  if (read(fd, systemCNF, tocEntry->length) != tocEntry->length) {
+  size_t size = tocEntry->fileSize;
+  if (!size || size >= sizeof(iso_buf) || read(fd, iso_buf, size) != (ssize_t)size) {
     DPRINTF("backends/title_id: warning: %s: Failed to read SYSTEM.CNF\n", path);
-    free(systemCNF);
     close(fd);
     return NULL;
   }
+  close(fd);
+  iso_buf[size] = '\0';
 
-  char *boot2Arg = strstr(systemCNF, "BOOT2");
+  const char *boot2Arg = strstr((const char *)iso_buf, "BOOT2");
   if (boot2Arg == NULL) {
     DPRINTF("backends/title_id: warning: %s: BOOT2 not found in SYSTEM.CNF\n", path);
-    free(systemCNF);
-    close(fd);
     return NULL;
   }
 
-  char *titleID = calloc(sizeof(char), 12);
-  // Locate and set ELF file name
-  char *selfFile = strstr(boot2Arg, "cdrom0:");
-  char *argEnd = strstr(boot2Arg, ";");
-  if (selfFile == NULL || argEnd == NULL) {
-    DPRINTF("backends/title_id: warning: %s: File name not found in SYSTEM.CNF\n", path);
-    free(titleID);
-    titleID = NULL;
-  } else {
-    // Extract title ID
-    argEnd[1] = '1';
-    argEnd[2] = '\0';
-    memcpy(titleID, &selfFile[8], 11);
+  // Get the ELF file name from BOOT2
+  static const char bootDevice[] = "cdrom0:\\";
+  const char *name = strstr(boot2Arg, bootDevice);
+  if (name) {
+    name += sizeof(bootDevice) - 1;
+    if (strcspn(name, "; \t\r\n/\\") == 11 && name[11] == ';')
+      return strndup(name, 11);
   }
-
-  free(systemCNF);
-  close(fd);
-  return titleID;
+  DPRINTF("backends/title_id: warning: %s: File name not found in SYSTEM.CNF\n", path);
+  return NULL;
 }
 
 // Reads Primary Volume Descriptor from specified LBA and extracts root directory LBA
-static int getPVD(int fd, uint32_t *lba, int *length) {
+static int getPVD(int fd, uint32_t *lba, uint32_t *length) {
   // Seek to PVD LBA
   int64_t res = lseek64(fd, (int64_t)TOC_LBA * SECTOR_SIZE, SEEK_SET);
   if (res < 0) {
@@ -121,7 +113,7 @@ static int getPVD(int fd, uint32_t *lba, int *length) {
       // Read root directory entry and get LBA and length
       struct dirTOCEntry *tocEntryPointer = (struct dirTOCEntry *)&iso_buf[0x9c];
       *lba = tocEntryPointer->fileLBA;
-      *length = tocEntryPointer->length;
+      *length = tocEntryPointer->fileSize;
       return 0;
     } else {
       return -EINVAL;
@@ -131,7 +123,7 @@ static int getPVD(int fd, uint32_t *lba, int *length) {
 }
 
 // Retrieves SYSTEM.CNF TOC entry using specified root directory TOC
-static struct dirTOCEntry *getTOCEntry(int fd, uint32_t tocLBA, int tocLength) {
+static struct dirTOCEntry *getTOCEntry(int fd, uint32_t tocLBA, uint32_t tocLength) {
   // Read TOC entries
   int64_t res = 0;
   while (tocLength > 0) {
@@ -146,24 +138,25 @@ static struct dirTOCEntry *getTOCEntry(int fd, uint32_t tocLBA, int tocLength) {
     }
 
     // Read directory entries until the end of sector
-    int tocPos = 0;
-    struct dirTOCEntry *tocEntryPointer;
-    do {
-      tocEntryPointer = (struct dirTOCEntry *)&iso_buf[tocPos];
-
-      if (tocEntryPointer->length == 0)
+    size_t sectorLength = tocLength < SECTOR_SIZE ? tocLength : SECTOR_SIZE;
+    const size_t headerLength = offsetof(struct dirTOCEntry, filename);
+    size_t tocPos = 0;
+    while (sectorLength - tocPos >= headerLength) {
+      struct dirTOCEntry *tocEntryPointer = (struct dirTOCEntry *)&iso_buf[tocPos];
+      size_t entryLength = tocEntryPointer->length;
+      if (entryLength < headerLength || entryLength > sectorLength - tocPos)
         break;
 
-      if (tocEntryPointer->filenameLength && !strcmp(SYSTEM_CNF_NAME, tocEntryPointer->filename)) {
-        // File has been found
+      size_t nameLength = tocEntryPointer->filenameLength;
+      if (nameLength == sizeof(SYSTEM_CNF_NAME) - 1 && nameLength <= entryLength - headerLength &&
+          !memcmp(SYSTEM_CNF_NAME, tocEntryPointer->filename, nameLength))
         return tocEntryPointer;
-      }
-      // Advance to the next entry
-      tocPos += (tocEntryPointer->length << 16) >> 16;
-    } while (tocPos < 2016);
+
+      tocPos += entryLength;
+    }
 
     // Get next sector LBA
-    tocLength -= SECTOR_SIZE;
+    tocLength -= sectorLength;
     tocLBA++;
   }
 

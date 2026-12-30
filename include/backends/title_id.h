@@ -2,6 +2,6 @@
 #define _DEVICES_TITLE_ID_H_
 
 // Loads SYSTEM.CNF from ISO and extracts title ID
-char *getTitleID(char *path);
+char *getTitleID(const char *path);
 
 #endif
