@@ -13,31 +13,34 @@
 ENTRY(__start);
 
 MEMORY {
-	bram	: ORIGIN = 0x000f8000, LENGTH = 0x8000 /* 0x000ff000 - 0x00100000: Unused kernel memory used to place the ELF loading code */
-	gram	: ORIGIN = 0x00100000, LENGTH =    15M /* 0x00100000 - 0x02000000: User memory, limited to 15M to avoid conflicts with the compressed neutrino.elf */
+	bram : ORIGIN = 0x000f8000, LENGTH = 0x8000 /* Resident ELF loader */
+	ram  : ORIGIN = 0x00100000, LENGTH = 15M    /* User memory, limited to 15M to avoid conflicts with the staged ELF */
 }
-
-REGION_ALIAS("MAIN_REGION", gram);
-
-END_MAIN_REGION = ORIGIN(MAIN_REGION) + LENGTH(MAIN_REGION);
 
 PHDRS {
-  text PT_LOAD;
+	bram PT_LOAD; /* Resident code and data */
+	text PT_LOAD; /* Main code */
 }
 
+/* The resident loader clears user memory around the staged ELF. */
+USER_MEM_START_ADDR = ORIGIN(ram);
+ELF_STAGE_START_ADDR = ORIGIN(ram) + LENGTH(ram);
+
 SECTIONS {
-    # Place libkernel code, data and launch-related functions into the unused kernel memory
-	.text : {
-		*(._launch_elf) # Custom launch function
-		*libkernel.a:*(.text .text.*)
-	} >bram
-	.rodata : {
-		*libkernel.a:*(.rodata .rodata.*)
-	} >bram
-	.data : {
-		*libkernel.a:*(.data .data.*)
-		*(._launch_args) # Marks the start of free memory section
-	} >bram
+	.text.bram : {
+		KEEP(*(.text.bram .text.bram.*))
+	} >bram :bram
+
+	.data.bram : {
+		LONG(0xffffffff)
+	} >bram :bram
+
+	.bss.bram (NOLOAD) : ALIGN(16) {
+		*(.bss.bram .bss.bram.*)
+		. = ALIGN(16);
+		. += 2K;
+		__launch_stack_top = .;
+	} >bram :bram
 
 	.text : {
 		_ftext = . ;
@@ -47,7 +50,7 @@ SECTIONS {
 		KEEP(*(.init))
 		KEEP(*(.fini))
 		QUAD(0)
-	} >MAIN_REGION :text
+	} >ram :text
 
 	PROVIDE(_etext = .);
 	PROVIDE(etext = .);
@@ -58,15 +61,15 @@ SECTIONS {
 		KEEP(*(EXCLUDE_FILE(*crtend*.o) .ctors))
 		KEEP(*(SORT(.ctors.*)))
 		KEEP(*(.ctors))
-	} >MAIN_REGION
+	} >ram
 	.dtors ALIGN(16): {
 		KEEP(*crtbegin*.o(.dtors))
 		KEEP(*(EXCLUDE_FILE(*crtend*.o) .dtors))
 		KEEP(*(SORT(.dtors.*)))
 		KEEP(*(.dtors))
-	} >MAIN_REGION
+	} >ram
 
-	.reginfo : { *(.reginfo) } >MAIN_REGION
+	.reginfo : { *(.reginfo) } >ram
 
 	.data ALIGN(128): {
 		_fdata = . ;
@@ -74,27 +77,28 @@ SECTIONS {
 		*(.data.*)
 		*(.gnu.linkonce.d*)
 		SORT(CONSTRUCTORS)
-	} >MAIN_REGION
+	} >ram
 
 	/* Static data.  */
 	.rodata ALIGN(128): {
 		*(.rodata)
 		*(.rodata.*)
 		*(.gnu.linkonce.r*)
-	} >MAIN_REGION
+	} >ram
 
-	.rdata ALIGN(128): { *(.rdata) } >MAIN_REGION
-	.gcc_except_table ALIGN(128): { *(.gcc_except_table) } >MAIN_REGION
+	.rdata ALIGN(128): { *(.rdata) } >ram
+	.gcc_except_table ALIGN(128): { *(.gcc_except_table) } >ram
 
 	_gp = ALIGN(128) + 0x7ff0;
-	.lit4 ALIGN(128): { *(.lit4) } >MAIN_REGION
-	.lit8 ALIGN(128): { *(.lit8) } >MAIN_REGION
+	.lit4 ALIGN(128): { *(.lit4) } >ram
+	.lit8 ALIGN(128): { *(.lit8) } >ram
 
 	.sdata ALIGN(128): {
 		*(.sdata)
 		*(.sdata.*)
 		*(.gnu.linkonce.s*)
-	} >MAIN_REGION
+		LONG(0xffffffff)
+	} >ram
 
 	_edata = .;
 	PROVIDE(edata = .);
@@ -106,14 +110,14 @@ SECTIONS {
 		*(.sbss.*)
 		*(.gnu.linkonce.sb*)
 		*(.scommon)
-	} >MAIN_REGION
+	} >ram
 
 	.bss ALIGN(128) : {
 		*(.bss)
 		*(.bss.*)
 		*(.gnu.linkonce.b*)
 		*(COMMON)
-	} >MAIN_REGION
+	} >ram
 	_end_bss = .;
 
 	_end = . ;
@@ -121,11 +125,11 @@ SECTIONS {
 
 	.spad 0x70000000: {
 		*(.spad)
-	} >MAIN_REGION
+	} >ram
 
 	/* Symbols needed by crt0.c.  */
 	/* We set a fixed stack size and the pointer for the stack, letting the remaining memory be the heap. */
 	PROVIDE(_stack_size = 64 * 1024);
-	PROVIDE(_stack = END_MAIN_REGION - _stack_size);
+	PROVIDE(_stack = ELF_STAGE_START_ADDR - _stack_size);
 	PROVIDE(_heap_size = -1);
 }

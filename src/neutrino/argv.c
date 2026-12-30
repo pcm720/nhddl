@@ -269,5 +269,9 @@ int launchTarget(Target *target, ArgumentList *arguments) {
     DPRINTF("%d: %s\n", i + 1, argv[i]);
 
   uiFlashVisualGameID(target->id);
-  return launchELF(argCount, argv);
+  int res = launchELF(argCount, argv);
+  for (int i = 0; i < argCount; i++)
+    free(argv[i]);
+  free(argv);
+  return res;
 }
