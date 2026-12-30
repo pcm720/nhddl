@@ -8,6 +8,8 @@ const char *getNHDDLHDDRoot(void);
 
 // Unmounts NHDDL root partition. Call before IOP reboot, before booting Neutrino, and on exit.
 void cleanupRootMount(void);
+// Resets the PFS mounts after an IOP reset.
+void resetPFSMountTable(void);
 
 // Checks and returns 0 if the given device contains APA partition table.
 int checkAPAHeader(const char *mountpoint);

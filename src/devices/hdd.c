@@ -4,6 +4,7 @@
 #include "devices/utils.h"
 #include "dprintf.h"
 #include <dirent.h>
+#include <errno.h>
 #include <hdd-ioctl.h>
 #include <limits.h>
 #include <stdio.h>
@@ -20,7 +21,7 @@ typedef struct PFSMountTableEntry {
   char *pfs;
 } PFSMountTableEntry;
 
-PFSMountTableEntry pfsMountTable[4] = {
+static PFSMountTableEntry pfsMountTable[4] = {
     {NULL, "pfs0:"}, //
     {NULL, "pfs1:"}, //
     {NULL, "pfs2:"}, //
@@ -31,53 +32,76 @@ static char *nhddlPFSRoot = NULL;
 // Mounts partition and returns PFS mountpoint.
 // Returned string must be freed by the caller.
 char *mountPFSPartition(const char *path, int mountFlag) {
-  if (strncmp(path, "hdd", 3))
+  if (!path || strncmp(path, "hdd", 3))
     return NULL;
 
   // Get partition path
-  char temp[100] = {0};
-  char *pfs = strstr(path, ":pfs:");
-  if (pfs)
-    strncpy(temp, path, pfs - path);
-  else
-    strncpy(temp, path, 100);
+  char temp[100];
+  const char *pfs = strstr(path, ":pfs:");
+  size_t len = pfs ? (size_t)(pfs - path) : strlen(path);
+  if (len >= sizeof(temp)) {
+    DPRINTF("devices/hdd: partition path too long\n");
+    return NULL;
+  }
+  memcpy(temp, path, len);
+  temp[len] = '\0';
 
   PFSMountTableEntry *entry = NULL;
   for (int i = 0; i < sizeof(pfsMountTable) / sizeof(PFSMountTableEntry); i++) {
     // Check if any of mounted partitions match the target partition
     if (pfsMountTable[i].part) {
-      if (!strncmp(pfsMountTable[i].part, temp, strlen(temp)))
+      if (!strcmp(pfsMountTable[i].part, temp))
         return strdup(pfsMountTable[i].pfs);
       continue;
     }
 
-    // Got free slot
-    entry = &pfsMountTable[i];
-    break;
+    // Remember the first free slot while checking the remaining mounts
+    if (!entry)
+      entry = &pfsMountTable[i];
   }
-  if (!entry || fileXioMount(entry->pfs, temp, mountFlag))
+  if (!entry)
     return NULL;
 
+  char *part = strdup(temp);
+  char *mount = strdup(entry->pfs);
+  if (!part || !mount || fileXioMount(entry->pfs, temp, mountFlag)) {
+    free(part);
+    free(mount);
+    return NULL;
+  }
   DPRINTF("devices/hdd: mounted %s to %s\n", temp, entry->pfs);
-  entry->part = strdup(temp);
-  return strdup(entry->pfs);
+  entry->part = part;
+  return mount;
 }
 
 // Unmounts partition without checking for NHDDL root
-void forceUnmountPFSPartition(const char *pfsMount) {
-  PFSMountTableEntry *entry = NULL;
-  for (int i = 0; i < sizeof(pfsMountTable) / sizeof(PFSMountTableEntry); i++) {
-    if (!strncmp(pfsMountTable[i].pfs, pfsMount, strlen(pfsMountTable[i].pfs))) {
-      if (pfsMountTable[i].part) {
-        DPRINTF("devices/hdd: unmounting %s (%s)\n", pfsMountTable[i].part, pfsMountTable[i].pfs);
-        free(pfsMountTable[i].part);
-      }
+static int forceUnmountPFSPartition(const char *pfsMount) {
+  for (size_t i = 0; i < sizeof(pfsMountTable) / sizeof(pfsMountTable[0]); i++) {
+    PFSMountTableEntry *entry = &pfsMountTable[i];
+    if (strcmp(entry->pfs, pfsMount) || !entry->part)
+      continue;
 
-      pfsMountTable[i].part = NULL;
-      fileXioUmount(pfsMountTable[i].pfs);
-      return;
+    DPRINTF("devices/hdd: unmounting %s (%s)\n", entry->part, entry->pfs);
+    int ret = fileXioUmount(entry->pfs);
+    if (ret) {
+      DPRINTF("devices/hdd: failed to unmount %s: %d\n", entry->pfs, ret);
+      return ret;
     }
+    free(entry->part);
+    entry->part = NULL;
+    break;
   }
+  return 0;
+}
+
+// Resets mounts after the IOP has discarded them
+void resetPFSMountTable(void) {
+  for (size_t i = 0; i < sizeof(pfsMountTable) / sizeof(pfsMountTable[0]); i++) {
+    free(pfsMountTable[i].part);
+    pfsMountTable[i].part = NULL;
+  }
+  free(nhddlPFSRoot);
+  nhddlPFSRoot = NULL;
 }
 
 // Unmounts partition
@@ -139,8 +163,8 @@ void cleanupRootMount(void) {
   if (!root || !nhddlPFSRoot || strncmp(root, "hdd", 3))
     return;
 
-  // "Clear" the path and unmount the partition
-  forceUnmountPFSPartition(nhddlPFSRoot);
+  if (forceUnmountPFSPartition(nhddlPFSRoot))
+    return;
   free(nhddlPFSRoot);
   nhddlPFSRoot = NULL;
 }
@@ -160,7 +184,7 @@ char *toPFSPath(const char *hddPath, const char *pfsMountpoint) {
     return NULL;
 
   // Find :pfs: part
-  char *pfs = strstr(hddPath, ":pfs:");
+  const char *pfs = strstr(hddPath, ":pfs:");
   if (!pfs)
     return NULL;
 
