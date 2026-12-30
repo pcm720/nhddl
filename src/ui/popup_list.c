@@ -9,7 +9,6 @@
 #include <string.h>
 
 #define POPUP_MIN_W 240
-#define VALUE_BUF_SIZE 128
 
 static int textWidthV(const char *s) {
   if (!s || !s[0])
@@ -27,7 +26,7 @@ static int clampInt(int v, int lo, int hi) {
 
 static void measureValueRows(const PopupListDesc *desc, int *outMaxLabel, int *outMaxValue, int *outTitleW) {
   int maxLabel = 0, maxValue = 0, titleW = 0;
-  char buf[VALUE_BUF_SIZE];
+  char buf[POPUP_LIST_VALUE_SIZE];
 
   if (desc->title && desc->title[0])
     titleW = textWidthV(desc->title);
@@ -96,17 +95,13 @@ static void layoutPopup(const PopupListDesc *desc, int *vx1, int *vy1, int *vx2,
 }
 
 void popupListDraw(const PopupListDesc *desc, int zOrder) {
-  if (!desc || !desc->items || desc->count <= 0 || !desc->selection)
+  if (!desc || !desc->items || desc->count <= 0)
     return;
 
   int vx1, vy1, vx2, vy2, leftX, midX, rightX;
   layoutPopup(desc, &vx1, &vy1, &vx2, &vy2, &leftX, &midX, &rightX);
   int centerX = (vx1 + vx2) / 2;
-  int sel = *desc->selection;
-  if (sel < 0)
-    sel = 0;
-  if (sel >= desc->count)
-    sel = desc->count - 1;
+  int sel = desc->selection ? clampInt(*desc->selection, 0, desc->count - 1) : -1;
 
   uiDrawRectRounded(gsGlobal, vx1, vy1, vx2, vy2, POPUP_ROUNDRECT_RADIUS, zOrder, uiColors.panel);
 
@@ -117,7 +112,7 @@ void popupListDraw(const PopupListDesc *desc, int zOrder) {
     entryY += SCENE_ROW_SIZE;
   }
 
-  char valueBuf[VALUE_BUF_SIZE];
+  char valueBuf[POPUP_LIST_VALUE_SIZE];
   for (int i = 0; i < desc->count; i++) {
     const PopupListItem *it = &desc->items[i];
     uint64_t col = (i == sel) ? uiColors.selected : uiColors.text;
@@ -126,7 +121,9 @@ void popupListDraw(const PopupListDesc *desc, int zOrder) {
       int on = desc->isOn ? desc->isOn(i, desc->userdata) : (i == sel);
       uiDrawChoiceRow(gsGlobal, leftX, rightX, entryY, SCENE_ROW_SIZE, zOrder, col, on, it->label);
     } else {
-      fontRenderInRect(FONT_DEFAULT, leftX, entryY, midX, entryY + SCENE_ROW_SIZE, FONT_ALIGN_LEFT | FONT_ALIGN_VCENTER, zOrder + 1, it->label, col);
+      uint64_t labelColor = desc->selection ? col : uiColors.heading;
+      fontRenderInRect(FONT_DEFAULT, leftX, entryY, midX, entryY + SCENE_ROW_SIZE, FONT_ALIGN_LEFT | FONT_ALIGN_VCENTER, zOrder + 1, it->label,
+                       labelColor);
       if (it->getValue) {
         valueBuf[0] = '\0';
         it->getValue(i, valueBuf, sizeof(valueBuf), desc->userdata);
@@ -139,7 +136,7 @@ void popupListDraw(const PopupListDesc *desc, int zOrder) {
 }
 
 ViewResult popupListOnInput(const PopupListDesc *desc, View *v, int padInput) {
-  if (!desc || !desc->items || desc->count <= 0 || !desc->selection)
+  if (!desc || !desc->items || desc->count <= 0)
     return ViewResult_Continue;
 
   if (padInput & PAD_TRIANGLE) {
@@ -149,6 +146,8 @@ ViewResult popupListOnInput(const PopupListDesc *desc, View *v, int padInput) {
   }
 
   int *sel = desc->selection;
+  if (!sel)
+    return ViewResult_Continue;
   if (padInput & PAD_UP) {
     (*sel)--;
     if (*sel < 0)

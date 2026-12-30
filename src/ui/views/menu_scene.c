@@ -5,12 +5,14 @@
 #include "devices/devices.h"
 #include "devices/pad.h"
 #include "devices/utils.h"
+#include "neutrino/neutrino.h"
 #include "ui/draw.h"
 #include "ui/folder_view.h"
 #include "ui/font.h"
 #include "ui/icons.h"
 #include "ui/layout.h"
 #include "ui/popup_list.h"
+#include "ui/scale.h"
 #include "ui/strings.h"
 #include "ui/ui_context.h"
 #include "ui/ui_shared.h"
@@ -29,6 +31,7 @@ typedef enum {
   MenuPage_Main,
   MenuPage_Devices,
   MenuPage_Options,
+  MenuPage_NeutrinoInfo,
   MenuPage_VideoMode,
   MenuPage_ProbeDelay,
   MenuPage_Autolaunch,
@@ -146,9 +149,12 @@ static void menuOnEnter(View *v) {
 
 #define POPUP_W 240
 #define POPUP_X (SCENE_VW - POPUP_W) / 2
-#define ENTRY_COUNT 6
+#define ENTRY_COUNT 7
 #define MAIN_MENU_NHDDL_OPTIONS 1
+#define MAIN_MENU_NEUTRINO_INFO 5
 #define NEUTRINO_PATH_ROW 3
+
+static void openNeutrinoInfo(void);
 
 static int isNeutrinoPathSelected(void) { return s_page == MenuPage_Options && s_menuSelection == NEUTRINO_PATH_ROW; }
 
@@ -164,6 +170,8 @@ static const char *mainMenuEntry(int i) {
     return uiStr(UI_STR_RELOAD_LIST);
   case 4:
     return uiStr(UI_STR_REBUILD_CACHE);
+  case MAIN_MENU_NEUTRINO_INFO:
+    return uiStr(UI_STR_NEUTRINO_VERSION_MENU);
   default:
     return uiStr(UI_STR_EXIT);
   }
@@ -227,7 +235,13 @@ static ViewResult mainMenuOnInput(View *v, int padInput) {
       else
         showOSD(uiStr(UI_STR_REBUILDING_CACHE), 120);
       break;
-    case 5:
+    case MAIN_MENU_NEUTRINO_INFO:
+      if (workerGetState() == WorkerState_Idle)
+        openNeutrinoInfo();
+      else
+        showOSD(uiStr(UI_STR_UPDATE_BUSY), 120);
+      break;
+    case 6:
       viewStackPush(viewStack, exitModalGetView());
       break;
     }
@@ -430,6 +444,86 @@ static PopupListDesc makeOptionsDesc(void) {
   return desc;
 }
 
+#define NEUTRINO_INFO_PATH_ROWS 5
+
+static char s_neutrinoInfoPath[PATH_MAX];
+static char s_neutrinoVersion[POPUP_LIST_VALUE_SIZE];
+static size_t s_neutrinoPathLineEnds[PATH_MAX];
+static int s_neutrinoPathLineCount;
+static int s_neutrinoPathFirstLine;
+static PopupListItem s_neutrinoInfoItems[1 + NEUTRINO_INFO_PATH_ROWS];
+
+static void openNeutrinoInfo(void) {
+  s_page = MenuPage_NeutrinoInfo;
+  s_neutrinoVersion[0] = '\0';
+  s_neutrinoPathLineCount = 0;
+  s_neutrinoPathFirstLine = 0;
+  if (findNeutrinoELF(s_neutrinoInfoPath))
+    return;
+
+  getNeutrinoVersion(s_neutrinoInfoPath, s_neutrinoVersion, sizeof(s_neutrinoVersion));
+  int versionLabelWidth = fontCalcDimensionsFirstLine(FONT_DEFAULT, uiStr(UI_STR_NEUTRINO_VERSION));
+  int pathLabelWidth = fontCalcDimensionsFirstLine(FONT_DEFAULT, uiStr(UI_STR_PATH));
+  int labelWidth = versionLabelWidth > pathLabelWidth ? versionLabelWidth : pathLabelWidth;
+  // Match the popup's outer margins, inner padding, and gap between columns.
+  int width = scaleScaleX(SCENE_VW - 5 * SCENE_KEEPOUT - 2) - labelWidth;
+
+  size_t start = 0;
+  while (s_neutrinoInfoPath[start]) {
+    size_t end = start;
+    do {
+      size_t next = end + 1;
+      while (((unsigned char)s_neutrinoInfoPath[next] & 0xC0) == 0x80)
+        next++;
+      char saved = s_neutrinoInfoPath[next];
+      s_neutrinoInfoPath[next] = '\0';
+      int fits = next - start < POPUP_LIST_VALUE_SIZE && fontCalcDimensionsFirstLine(FONT_DEFAULT, s_neutrinoInfoPath + start) <= width;
+      s_neutrinoInfoPath[next] = saved;
+      if (!fits && end > start)
+        break;
+      end = next;
+    } while (s_neutrinoInfoPath[end]);
+    s_neutrinoPathLineEnds[s_neutrinoPathLineCount++] = end;
+    start = end;
+  }
+}
+
+static void neutrinoInfoGetValue(int index, char *buf, size_t bufSize, void *userdata) {
+  if (index == 0) {
+    snprintf(buf, bufSize, "%s", s_neutrinoVersion[0] ? s_neutrinoVersion : uiStr(UI_STR_VERSION_UNKNOWN));
+  } else if (s_neutrinoPathLineCount == 0) {
+    snprintf(buf, bufSize, "%s", uiStr(UI_STR_NEUTRINO_NOT_FOUND));
+  } else {
+    int line = s_neutrinoPathFirstLine + index - 1;
+    size_t start = line > 0 ? s_neutrinoPathLineEnds[line - 1] : 0;
+    size_t end = s_neutrinoPathLineEnds[line];
+    snprintf(buf, bufSize, "%.*s", (int)(end - start), s_neutrinoInfoPath + start);
+  }
+}
+
+static ViewResult neutrinoInfoBack(View *v, void *userdata) {
+  s_page = MenuPage_Main;
+  return ViewResult_Continue;
+}
+
+static PopupListDesc makeNeutrinoInfoDesc(void) {
+  int rows = s_neutrinoPathLineCount < NEUTRINO_INFO_PATH_ROWS ? s_neutrinoPathLineCount : NEUTRINO_INFO_PATH_ROWS;
+  if (rows == 0)
+    rows = 1;
+  s_neutrinoInfoItems[0] = (PopupListItem){uiStr(UI_STR_NEUTRINO_VERSION), neutrinoInfoGetValue, NULL, NULL};
+  for (int i = 0; i < rows; i++) {
+    const char *label = i == 0 ? uiStr(UI_STR_PATH) : "";
+    s_neutrinoInfoItems[i + 1] = (PopupListItem){label, neutrinoInfoGetValue, NULL, NULL};
+  }
+  return (PopupListDesc){
+      .title = uiStr(UI_STR_NEUTRINO_INFO),
+      .style = PopupList_ValueRows,
+      .items = s_neutrinoInfoItems,
+      .count = 1 + rows,
+      .onBack = neutrinoInfoBack,
+  };
+}
+
 static const VModeType s_vmodeChoices[] = {VMode_NONE, VMode_480i, VMode_576i, VMode_480p, VMode_576p, VMode_720p};
 #define VMODE_RES_COUNT 6
 #define VMODE_CHOICE_COUNT 7
@@ -605,6 +699,8 @@ static PopupListDesc menuPopupDesc(View *v) {
     return makeDeviceSelectorDesc(v);
   case MenuPage_Options:
     return makeOptionsDesc();
+  case MenuPage_NeutrinoInfo:
+    return makeNeutrinoInfoDesc();
   case MenuPage_VideoMode:
     return makeVideoModeDesc();
   case MenuPage_ProbeDelay:
@@ -634,6 +730,13 @@ static ViewResult menuOnInput(View *v, int padInput) {
     return ViewResult_Pop;
   if (s_page == MenuPage_Main)
     return mainMenuOnInput(v, padInput);
+  if (s_page == MenuPage_NeutrinoInfo && !(padInput & PAD_TRIANGLE)) {
+    if ((padInput & PAD_UP) && s_neutrinoPathFirstLine > 0)
+      s_neutrinoPathFirstLine--;
+    if ((padInput & PAD_DOWN) && s_neutrinoPathFirstLine + NEUTRINO_INFO_PATH_ROWS < s_neutrinoPathLineCount)
+      s_neutrinoPathFirstLine++;
+    return ViewResult_Continue;
+  }
   if (isNeutrinoPathSelected() && (padInput & PAD_SQUARE)) {
     s_settings.neutrinoPath[0] = '\0';
     return ViewResult_Continue;

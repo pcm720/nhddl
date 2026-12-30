@@ -4,6 +4,8 @@
 #include "ui/view.h"
 #include <stddef.h>
 
+#define POPUP_LIST_VALUE_SIZE 128
+
 typedef void (*PopupValueFn)(int index, char *buf, size_t bufSize, void *userdata);
 typedef void (*PopupActivateFn)(int index, View *v, void *userdata);
 typedef void (*PopupAdjustFn)(int index, int dir, void *userdata);
@@ -26,9 +28,9 @@ typedef struct {
   PopupListStyle style;
   const PopupListItem *items;
   int count;
-  int *selection;
+  int *selection; // NULL for read-only value rows
   void *userdata;
-  PopupSelectedFn isOn;       // Choices: filled indicator, NULL = highlight-only
+  PopupSelectedFn isOn;                          // Choices: filled indicator, NULL = highlight-only
   ViewResult (*onBack)(View *v, void *userdata); // NULL → Pop (Triangle)
 } PopupListDesc;
 

@@ -115,6 +115,13 @@ static const char *const ui_str_en[UI_STR_COUNT] = {
     "15 s",
     "20 s",
     "30 s",
+
+    "Neutrino",
+    "Neutrino version",
+    "Version",
+    "Path",
+    "not found",
+    "unknown",
 };
 
 static const char *const neutrino_str_en[UI_N_STR_COUNT] = {
