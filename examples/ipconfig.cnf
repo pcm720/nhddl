@@ -1,6 +1,6 @@
 # PS2 local network (shared by UDPFS/SMB/NFS)
-# Priority: this file, then mc?:/SYS-CONF/IPCONFIG.DAT for any empty field
-# To explicitly use DHCP, or set ip=dhcp
-ip=192.168.1.10
-mask=255.255.255.0
-gw=192.168.1.1
+# Request a DHCP lease by default.
+# For a static address, replace dhcp with your PS2 IP and uncomment and set mask and gw.
+ip=dhcp
+#mask=255.255.255.0
+#gw=192.168.1.1

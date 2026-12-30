@@ -13,8 +13,8 @@
 # Supported devices: ata, mx4sio, udpfs, usb, ilink, mmce, hdl, smb, nfs, dvr
 # Multiple devices are supported via multiple device options
 # SMB and NFS cannot be enabled together, but UDPFS may be combined with either
-# dvr devices is exclusive to PSX DESR
-device=ata
-device=mmce
+# DVR is exclusive to PSX DESR
+#device=ata
+#device=mmce
 # Optional: path to Neutrino ELF (e.g. neutrino=mass0:/neutrino/neutrino.elf)
 # Network settings are stored in ipconfig.cnf, smb.cnf and nfs.cnf
