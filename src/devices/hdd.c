@@ -27,7 +27,8 @@ static PFSMountTableEntry pfsMountTable[4] = {
     {NULL, "pfs2:"}, //
     {NULL, "pfs3:"}, //
 };
-static char *nhddlPFSRoot = NULL;
+static char *nhddlPFSMount = NULL;
+static char nhddlPFSRoot[PATH_MAX + 1];
 
 // Mounts partition and returns PFS mountpoint.
 // Returned string must be freed by the caller.
@@ -100,13 +101,13 @@ void resetPFSMountTable(void) {
     free(pfsMountTable[i].part);
     pfsMountTable[i].part = NULL;
   }
-  free(nhddlPFSRoot);
-  nhddlPFSRoot = NULL;
+  free(nhddlPFSMount);
+  nhddlPFSMount = NULL;
 }
 
 // Unmounts partition
 void unmountPFSPartition(const char *pfsMount) {
-  if (nhddlPFSRoot && !strncmp(pfsMount, nhddlPFSRoot, 4)) {
+  if (nhddlPFSMount && !strcmp(pfsMount, nhddlPFSMount)) {
     DPRINTF("devices/hdd: not unmounting NHDDL root partition %s\n", pfsMount);
     return;
   }
@@ -115,19 +116,20 @@ void unmountPFSPartition(const char *pfsMount) {
 
 // Returns path to use for file I/O
 const char *getNHDDLHDDRoot(void) {
-  // Check if ioPath is already initalized
-  if (nhddlPFSRoot)
+  if (nhddlPFSMount)
     return nhddlPFSRoot;
 
-  // Get raw root and get the relative path
   const char *root = getNHDDLRawRoot();
   if (!root)
     return root;
 
-  nhddlPFSRoot = mountPFSPartition((char *)root, FIO_MT_RDWR);
-  if (!nhddlPFSRoot)
+  nhddlPFSMount = mountPFSPartition(root, FIO_MT_RDWR);
+  if (!nhddlPFSMount)
     return NULL;
 
+  const char *relative = strstr(root, ":pfs:");
+  const char *directory = relative ? relative + sizeof(":pfs:") - 1 : "";
+  snprintf(nhddlPFSRoot, sizeof(nhddlPFSRoot), "%s%s", nhddlPFSMount, directory);
   return nhddlPFSRoot;
 }
 
@@ -160,13 +162,13 @@ int checkAPAHeader(const char *mountpoint) {
 // Unmounts NHDDL root partition. Call before IOP reboot, before booting Neutrino, and on exit.
 void cleanupRootMount(void) {
   const char *root = getNHDDLRawRoot();
-  if (!root || !nhddlPFSRoot || strncmp(root, "hdd", 3))
+  if (!root || !nhddlPFSMount || strncmp(root, "hdd", 3))
     return;
 
-  if (forceUnmountPFSPartition(nhddlPFSRoot))
+  if (forceUnmountPFSPartition(nhddlPFSMount))
     return;
-  free(nhddlPFSRoot);
-  nhddlPFSRoot = NULL;
+  free(nhddlPFSMount);
+  nhddlPFSMount = NULL;
 }
 
 // Returns LBA for the given APA partition
