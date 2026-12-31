@@ -346,11 +346,11 @@ int updateLastLaunchedTitle(Target *target) {
   struct stat st;
   if (stat(dirPath, &st) == -1) {
     DPRINTF("backends/cache: creating config directory: %s\n", dirPath);
-    mkdir(dirPath, 0777);
+    if (mkdir(dirPath, 0777) < 0 && errno != EEXIST)
+      DPRINTF("backends/cache: failed to create %s: %d\n", dirPath, errno);
   }
-  int fd = open(targetPath, O_WRONLY | O_CREAT | O_TRUNC);
+  int fd = open(targetPath, O_WRONLY | O_CREAT | O_TRUNC, 0666);
   if (fd < 0) {
-    DPRINTF("backends/cache: error: failed to open last launched title file: %d\n", fd);
     return -ENOENT;
   }
   uint32_t ts = getTimestamp();

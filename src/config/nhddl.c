@@ -124,8 +124,11 @@ static int writeOptionLine(int fd, const char *line) {
   int len = (int)strlen(line);
   if (len <= 0)
     return 0;
-  if (write(fd, line, len) != len)
+  ssize_t written = write(fd, line, len);
+  if (written != len) {
+    DPRINTF("config/nhddl: error: failed to write (%d): expected %d bytes, got %d\n", written < 0 ? errno : 0, len, (int)written);
     return -EIO;
+  }
   return 0;
 }
 
@@ -197,6 +200,8 @@ void parseArgv(int argc, char *argv[]) {
       DPRINTF("config/nhddl: using language %s\n", val);
       setLang(val);
     }
+    if (val)
+      val[-1] = '=';
   }
 }
 
@@ -254,14 +259,12 @@ int loadOptions(void) {
 int saveOptions(void) {
   const char *root = getNHDDLRoot();
   if (!root || root[0] == '\0')
-    root = getNHDDLRawRoot();
-  if (!root || root[0] == '\0')
     return -ENOENT;
   char path[PATH_MAX];
   joinDevicePath(path, sizeof(path), root, optionsFile);
 
   DPRINTF("config/nhddl: saving options to %s\n", path);
-  int fd = open(path, O_WRONLY | O_CREAT | O_TRUNC);
+  int fd = open(path, O_WRONLY | O_CREAT | O_TRUNC, 0666);
   if (fd < 0) {
     DPRINTF("config/nhddl: failed to open %s\n", path);
     return -EBADF;
@@ -307,7 +310,9 @@ int saveOptions(void) {
     if (writeOptionLine(fd, line))
       err = -EIO;
   }
-  if (close(fd))
+  if (close(fd) < 0) {
+    DPRINTF("config/nhddl: error: failed to close %s: %d\n", path, errno);
     err = -EIO;
+  }
   return err;
 }
