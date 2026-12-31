@@ -1,6 +1,7 @@
 TODO
 build/
 /neutrino/
+testing/
 .vscode/settings.json
 *.elf
 *.o

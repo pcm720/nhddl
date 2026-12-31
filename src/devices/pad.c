@@ -4,10 +4,12 @@
 #include <kernel.h>
 #include <libpad.h>
 #include <librm.h>
-#include <stdint.h>
+
+#define REPEAT_BUTTONS (PAD_UP | PAD_DOWN)
 
 static unsigned char padBuffer[3][256] ALIGNED(64);
-static unsigned int prevInputs[3] = {0, 0, 0};
+static unsigned int previousButtons;
+static unsigned int frameCount;
 
 static int isRMEnabled = 0;
 static int isInitialized = 0;
@@ -35,9 +37,8 @@ void initPad() {
       DPRINTF("devices/pad: error: failed to init rmman");
   }
 
-  prevInputs[0] = 0;
-  prevInputs[1] = 0;
-  prevInputs[2] = 0;
+  previousButtons = 0;
+  frameCount = 0;
   isInitialized = 1;
 }
 
@@ -59,42 +60,19 @@ void closePad() {
   isInitialized = 0;
 }
 
-// Polls the gamepad and returns currently pressed buttons
-int pollPad(int port, int slot) {
+// Polls the gamepad and returns currently pressed buttons.
+static int pollPad(int port, int slot) {
   struct padButtonStatus buttons;
-  if (padRead(port, slot, &buttons)) {
-    prevInputs[port] = 0xffff ^ buttons.btns;
-    return prevInputs[port];
-  }
-
-  return 0;
-}
-
-// Polls the gamepad and returns only changed inputs
-int readPad(int port, int slot) {
-  struct padButtonStatus buttons = {};
-  uint32_t curInput, padData;
-
-  curInput = 0;
-  if (padRead(port, slot, &buttons)) {
-    padData = 0xffff ^ buttons.btns;
-
-    curInput = padData & ~prevInputs[port];
-    prevInputs[port] = padData;
-  }
-
-  return curInput;
+  return padRead(port, slot, &buttons) ? 0xffff ^ buttons.btns : 0;
 }
 
 // Gets rmman button output and maps it into libpad data
-int pollRM() {
+static int pollRM(void) {
   struct remote_data rmdata = {};
   RMMan_Read(1, 0, &rmdata);
 
-  if (rmdata.status != RM_KEYPRESSED) {
-    prevInputs[2] = 0;
+  if (rmdata.status != RM_KEYPRESSED)
     return 0;
-  }
 
   // Support all PSX remote modes
   if ((rmdata.button & 0xff) == RM_DESR_MODE_2 || (rmdata.button & 0xff) == RM_DESR_MODE_3)
@@ -172,15 +150,15 @@ int pollRM() {
     break;
   }
 
-  prevInputs[2] = res;
   return res;
 }
 
-// Reads the and returns only changed inputs
-int readRM() {
-  int prevInput = prevInputs[2];
-  int curInput = pollRM();
-  return curInput & ~prevInput;
+static unsigned int sampleButtons(void) {
+  unsigned int buttons = pollPad(0, 0);
+  buttons |= pollPad(1, 0);
+  if (isRMEnabled)
+    buttons |= pollRM();
+  return buttons;
 }
 
 // Blocks until input changes on any of the two gamepads.
@@ -188,26 +166,35 @@ int readRM() {
 int waitForInput(int button) {
   int curInputs;
   while (1) {
-    curInputs = (readPad(0, 0) | readPad(1, 0));
-    if (isRMEnabled)
-      curInputs |= readRM();
+    curInputs = readInput();
     if (curInputs & button)
       return curInputs;
   }
 }
 
-// Returns inputs on both gamepads
+// Returns the held buttons across both gamepads and the remote.
 int pollInput() {
-  int curInputs = pollPad(0, 0) | pollPad(1, 0);
-  if (isRMEnabled)
-    curInputs |= pollRM();
-  return curInputs;
+  previousButtons = sampleButtons();
+  frameCount = 0;
+  return previousButtons;
 }
 
-// Returns input changes
-int readInput() {
-  int curInputs = readPad(0, 0) | readPad(1, 0);
-  if (isRMEnabled)
-    curInputs |= readRM();
-  return curInputs;
+int readInputWithRepeat(unsigned int repeatFrames) {
+  unsigned int buttons = sampleButtons();
+  unsigned int pressed = buttons & ~previousButtons;
+  unsigned int held = buttons & REPEAT_BUTTONS;
+  unsigned int repeated = 0;
+  if (!repeatFrames || !held || held != (previousButtons & REPEAT_BUTTONS)) {
+    frameCount = 0;
+  } else if (++frameCount >= repeatFrames) {
+    frameCount = 0;
+    repeated = held;
+  }
+  previousButtons = buttons;
+
+  // Give new presses priority when a repeat falls on the same frame.
+  return pressed ? pressed : repeated;
 }
+
+// Returns newly pressed buttons only.
+int readInput() { return readInputWithRepeat(0); }

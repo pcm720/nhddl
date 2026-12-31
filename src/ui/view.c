@@ -1,5 +1,6 @@
 #include "ui/view.h"
 #include "devices/pad.h"
+#include "ui/scale.h"
 #include "ui/ui_shared.h"
 #include <gsKit.h>
 #include <stdint.h>
@@ -120,7 +121,8 @@ int viewStackRunFrame(struct ViewStack *stack) {
   }
   gsKit_TexManager_nextFrame(stack->gs);
 
-  int input = readInput();
+  // Handle repeated button presses every 16 frames at 50 Hz and every 20 frames at 60 Hz
+  int input = readInputWithRepeat(scaleGetRefreshRateHz() == 50 ? 16 : 20);
   ViewResult r = top->onInput ? top->onInput(top, input) : ViewResult_Continue;
   if (r == ViewResult_Pop) {
     viewStackPop(stack);
