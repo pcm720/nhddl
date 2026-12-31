@@ -9,7 +9,7 @@
 #define THEME_DEFAULT_TEXT 0x808080
 #define THEME_DEFAULT_HEADING 0x505050
 #define THEME_DEFAULT_SELECTED 0x0072A0
-#define THEME_DEFAULT_DIM 0x00000080
+#define THEME_DEFAULT_DIM 0x000000C0
 
 // RGB colors, except dim which is RGBA.
 typedef struct {
