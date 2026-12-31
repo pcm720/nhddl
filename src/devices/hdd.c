@@ -30,9 +30,9 @@ static PFSMountTableEntry pfsMountTable[4] = {
 static char *nhddlPFSMount = NULL;
 static char nhddlPFSRoot[PATH_MAX + 1];
 
-// Mounts partition and returns PFS mountpoint.
+// Mounts a partition read-write and returns its PFS mountpoint.
 // Returned string must be freed by the caller.
-char *mountPFSPartition(const char *path, int mountFlag) {
+char *mountPFSPartition(const char *path) {
   if (!path || strncmp(path, "hdd", 3))
     return NULL;
 
@@ -65,7 +65,15 @@ char *mountPFSPartition(const char *path, int mountFlag) {
 
   char *part = strdup(temp);
   char *mount = strdup(entry->pfs);
-  if (!part || !mount || fileXioMount(entry->pfs, temp, mountFlag)) {
+  if (!part || !mount) {
+    free(part);
+    free(mount);
+    return NULL;
+  }
+
+  int res = fileXioMount(entry->pfs, temp, FIO_MT_RDWR);
+  if (res) {
+    DPRINTF("devices/hdd: failed to mount %s (%s): %d\n", temp, entry->pfs, res);
     free(part);
     free(mount);
     return NULL;
@@ -123,7 +131,7 @@ const char *getNHDDLHDDRoot(void) {
   if (!root)
     return root;
 
-  nhddlPFSMount = mountPFSPartition(root, FIO_MT_RDWR);
+  nhddlPFSMount = mountPFSPartition(root);
   if (!nhddlPFSMount)
     return NULL;
 

@@ -17,9 +17,9 @@ int checkAPAHeader(const char *mountpoint);
 // Returns LBA for the given APA partition
 uint32_t getHDDPartitionLBA(const char *partitionPath);
 
-// Mounts partition and returns PFS mountpoint.
+// Mounts a partition with RW permissions and returns the PFS mountpoint.
 // Returned string must be freed by the caller.
-char *mountPFSPartition(const char *partitionPath, int mountFlag);
+char *mountPFSPartition(const char *partitionPath);
 
 // Unmounts partition
 void unmountPFSPartition(const char *pfsMount);

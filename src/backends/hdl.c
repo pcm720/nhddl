@@ -25,7 +25,7 @@ static char *readOPLConfig(const char *deviceMountpoint) {
   snprintf(cfgPath, sizeof(cfgPath), "%s__common", deviceMountpoint);
 
   // Mount __common (or use NHDDL root if same partition)
-  char *pfsMount = mountPFSPartition(cfgPath, FIO_MT_RDONLY);
+  char *pfsMount = mountPFSPartition(cfgPath);
   if (!pfsMount)
     return NULL;
 
@@ -106,7 +106,7 @@ static struct BackendDevice *mountMetadataPartition(const char *deviceMountpoint
   // Attempt to get OPL partition from OPL config
   char *oplPartition = readOPLConfig(deviceMountpoint);
   if (oplPartition) {
-    pfsMount = mountPFSPartition(oplPartition, FIO_MT_RDWR);
+    pfsMount = mountPFSPartition(oplPartition);
     if (!pfsMount)
       DPRINTF("backends/hdl: warning: failed to mount %s, will try fallbacks\n", oplPartition);
     else {
@@ -122,7 +122,7 @@ static struct BackendDevice *mountMetadataPartition(const char *deviceMountpoint
   // Try to fallback to +OPL
   char partitionBuf[16];
   snprintf(partitionBuf, sizeof(partitionBuf), "%s+OPL", deviceMountpoint);
-  pfsMount = mountPFSPartition(partitionBuf, FIO_MT_RDWR);
+  pfsMount = mountPFSPartition(partitionBuf);
   if (pfsMount) {
     DPRINTF("backends/hdl: mounted %s as %s\n", partitionBuf, pfsMount);
     struct BackendDevice *dev = createMetadataEntry(partitionBuf, pfsMount);
@@ -132,7 +132,7 @@ static struct BackendDevice *mountMetadataPartition(const char *deviceMountpoint
 
   // Fallback to __common
   snprintf(partitionBuf, sizeof(partitionBuf), "%s__common", deviceMountpoint);
-  pfsMount = mountPFSPartition(partitionBuf, FIO_MT_RDWR);
+  pfsMount = mountPFSPartition(partitionBuf);
   if (pfsMount) {
     DPRINTF("backends/hdl: mounted %s as %s\n", partitionBuf, pfsMount);
     struct BackendDevice *dev = createMetadataEntry(partitionBuf, pfsMount);

@@ -34,7 +34,7 @@ int findNeutrinoELF(char path[PATH_MAX]) {
   if (configPath[0]) {
     // Handle HDD path
     if (!strncmp(configPath, "hdd", 3)) {
-      char *pfsMount = mountPFSPartition(configPath, 0x1);
+      char *pfsMount = mountPFSPartition(configPath);
       if (pfsMount) {
         char *pfsPath = toPFSPath(configPath, pfsMount);
         free(pfsMount);
