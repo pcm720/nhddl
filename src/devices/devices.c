@@ -221,9 +221,8 @@ static int finishBasicInit(void) {
 }
 
 static void cleanupBackends(void) {
-  if (loadedModules == -1)
-    return;
-  cleanupAllBackends(NULL);
+  if (loadedModules != -1)
+    cleanupAllBackends(NULL);
   cleanupRootMount();
 }
 

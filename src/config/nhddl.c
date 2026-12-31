@@ -207,10 +207,7 @@ void parseArgv(int argc, char *argv[]) {
 
 // Loads NHDDL options from optionsFile in config root path
 int loadOptions(void) {
-  // Prefer mapped root (e.g. pfs after HDD mount); fall back to raw for pre-reboot CNF load.
   const char *root = getNHDDLRoot();
-  if (!root || root[0] == '\0')
-    root = getNHDDLRawRoot();
   if (!root || root[0] == '\0')
     return -ENOENT;
   char lineBuffer[PATH_MAX];

@@ -39,8 +39,6 @@ void setGateway(const char *v) { copyField(netConfig.gw, sizeof(netConfig.gw), v
 static int loadNetworkCNF(const char *fileName, ArgumentList *out) {
   const char *root = getNHDDLRoot();
   if (!root || root[0] == '\0')
-    root = getNHDDLRawRoot();
-  if (!root || root[0] == '\0')
     return -ENOENT;
   char path[PATH_MAX];
   joinDevicePath(path, sizeof(path), root, fileName);

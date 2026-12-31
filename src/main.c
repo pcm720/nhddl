@@ -32,8 +32,8 @@ static int guessRootDevice(char *argv0);
 // Returns 0 on success, -ENXIO on critical error.
 static int initRootDevice(char *argv0);
 
-// Loads CNFs from current root into memory.
-static void loadLauncherConfigs(void);
+// Loads CNFs if the current root is available.
+static int loadLauncherConfigs(void);
 
 extern void uiMain(void);
 
@@ -43,38 +43,42 @@ int main(int argc, char *argv[]) {
   for (int i = 0; i < argc; i++)
     DPRINTF("argv[%d] = %s\n", i, argv[i]);
 
-  // Derive CWD and load CNFs before IOP reboot while the boot device is still available.
+  // An HDD launch path identifies the partition, but its IOP drivers may be unavailable.
   DPRINTF("main: guessing NHDDL root\n");
-  int configLoaded = 0;
-  if (!guessRootDevice(argv[0])) {
-    loadLauncherConfigs();
-    configLoaded = 1;
-  } else
+  int rootFound = !guessRootDevice(argv[0]);
+  int hddRoot = rootFound && guessDeviceType(getNHDDLRawRoot()) == Device_HDD;
+  int configLoaded = rootFound && !hddRoot && loadLauncherConfigs();
+  if (!configLoaded)
     DPRINTF("main: CWD not available before IOP reboot\n");
 
   // argv overrides CNF options
-  if ((argc > 0 && argv[0][0] == '-') || (argc > 1 && argv[1][0] == '-'))
-    parseArgv(argc, argv);
+  parseArgv(argc, argv);
 
   int res;
-  if (getImage()) {
-    res = forwardBoot();
-    DPRINTF("main: error: failed to forward to Neutrino: %d\n", res);
-    goto fail;
+  if (getImage() && (!hddRoot || getNoInit())) {
+    // An HDD forwarder with -noinit explicitly uses the caller's IOP drivers.
+    if (hddRoot && loadLauncherConfigs())
+      parseArgv(argc, argv);
+    goto forward;
   }
 
   // Read the theme while the boot device is still available.
-  loadThemeConfig();
-  uiLoadThemeAssets();
+  if (configLoaded) {
+    loadThemeConfig();
+    uiLoadThemeAssets();
+  }
   DPRINTF("main: initializing root device\n");
   res = initRootDevice(argv[0]);
   if (res == -ENXIO) {
     displayFatalError("Failed to initialize modules\n");
     goto fail;
   }
-  // If root was only found after probe, load CNFs now.
-  if (!res && !configLoaded && getNHDDLRawRoot()[0] != '\0')
-    loadLauncherConfigs();
+  // Retry if the root was unavailable before the reboot.
+  if (!res && !configLoaded && loadLauncherConfigs())
+    parseArgv(argc, argv);
+  if (getImage())
+    goto forward;
+
   loadThemeConfig();
   uiLoadThemeAssets();
   DPRINTF("main: starting UI\n");
@@ -84,6 +88,9 @@ int main(int argc, char *argv[]) {
   cleanupAllBackends(NULL);
   return 0;
 
+forward:
+  res = forwardBoot();
+  DPRINTF("main: error: failed to forward to Neutrino: %d\n", res);
 fail:
   uiFreeThemeAssets();
   cleanupRootMount();
@@ -92,11 +99,16 @@ fail:
   return 1;
 }
 
-static void loadLauncherConfigs(void) {
+static int loadLauncherConfigs(void) {
+  const char *root = getNHDDLRoot();
+  if (!root || !root[0])
+    return 0;
+
   loadOptions();
   loadIPConfigFile();
   loadSMBConfigFile();
   loadNFSConfigFile();
+  return 1;
 }
 
 // Truncates argv[0] into cwd buffer as directory path.
