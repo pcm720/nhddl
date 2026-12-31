@@ -91,8 +91,10 @@ int pollRM() {
   struct remote_data rmdata = {};
   RMMan_Read(1, 0, &rmdata);
 
-  if (rmdata.status != RM_KEYPRESSED)
+  if (rmdata.status != RM_KEYPRESSED) {
+    prevInputs[2] = 0;
     return 0;
+  }
 
   // Support all PSX remote modes
   if ((rmdata.button & 0xff) == RM_DESR_MODE_2 || (rmdata.button & 0xff) == RM_DESR_MODE_3)
