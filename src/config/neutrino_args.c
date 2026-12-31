@@ -45,6 +45,13 @@ static void buildTitleOptionsPath(char *targetPath, const struct BackendDevice *
     const char *slash = strrchr(target->path, '/');
     name = slash ? slash + 1 : target->path;
     end = strrchr(name, '.');
+    if (!end)
+      end = name + strlen(name);
+    else if (target->device->type == Device_UDPFS) {
+      const char *suffix = findCompressedISOSuffix(name, end, NULL);
+      if (suffix)
+        end = suffix;
+    }
   }
   char relPath[PATH_MAX];
   snprintf(relPath, sizeof(relPath), "%s/%.*s.cnf", titleOptionsDir, (int)(end - name), name);

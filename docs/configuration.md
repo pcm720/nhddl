@@ -78,6 +78,9 @@ For HD Loader, this directory is on the [OPL metadata partition](storage.md#hd-l
 
 For an ISO, the config file uses the ISO filename with its final extension replaced by `.cnf`.  
 For example, `DVD/SLUS_123.45.Example.iso` uses `nhddl/title/SLUS_123.45.Example.cnf`, and `CD/Example.iso` uses `nhddl/title/Example.cnf`.  
+
+For compressed ISOs on UDPFS, the full suffix (`.chd.iso`, `.cso.iso`, `.ciso.iso`, `.zso.iso`, or `.ziso.iso`) is replaced by `.cnf`. For example, `CD/Ridge Racer V.chd.iso` uses `nhddl/title/Ridge Racer V.cnf`.
+
 HD Loader uses the title name.
 
 Use the same [CNF format](#editing-cnf-files) as launcher settings.

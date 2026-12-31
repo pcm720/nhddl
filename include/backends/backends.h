@@ -82,4 +82,7 @@ int remountHDLMetadata(struct BackendDevice *device);
 int findISO(struct BackendDevice *device, int rebuildCache);
 int findHDLTargets(struct BackendDevice *device, int rebuildCache);
 
+// Finds a compressed suffix before the ISO extension and optionally returns its format.
+const char *findCompressedISOSuffix(const char *name, const char *isoExtension, TitleFlags *format);
+
 #endif

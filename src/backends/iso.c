@@ -28,6 +28,24 @@ const char *ignoredDirs[] = {
 
 #define MAX_SCAN_DEPTH 6
 
+const char *findCompressedISOSuffix(const char *name, const char *isoExtension, TitleFlags *format) {
+  const char *suffix = isoExtension;
+  while (suffix > name && *--suffix != '.')
+    ;
+
+  TitleFlags detected = TitleFlag_None;
+  if (!strcasecmp(suffix, ".cso.iso") || !strcasecmp(suffix, ".ciso.iso"))
+    detected = TitleFlag_CSO;
+  else if (!strcasecmp(suffix, ".zso.iso") || !strcasecmp(suffix, ".ziso.iso"))
+    detected = TitleFlag_ZSO;
+  else if (!strcasecmp(suffix, ".chd.iso"))
+    detected = TitleFlag_CHD;
+
+  if (format)
+    *format = detected;
+  return detected ? suffix : NULL;
+}
+
 // Scans given storage device and fills device->titles with valid launch candidates
 // Returns 0 if successful, non-zero if no targets were found or an error occurs
 int findISO(struct BackendDevice *device, int rebuildCache) {
@@ -183,20 +201,12 @@ static int scanISODirectory(DIR *directory, TargetList *result, struct BackendDe
         }
 
         // Check the suffix immediately before .iso for a compressed format.
-        const char *suffix = fileext;
-        while (suffix > nameStart && *--suffix != '.')
-          ;
-        TitleFlags format = TitleFlag_None;
-        if (!strcasecmp(suffix, ".cso.iso") || !strcasecmp(suffix, ".ciso.iso"))
-          format = TitleFlag_CSO;
-        else if (!strcasecmp(suffix, ".zso.iso") || !strcasecmp(suffix, ".ziso.iso"))
-          format = TitleFlag_ZSO;
-        else if (!strcasecmp(suffix, ".chd.iso"))
-          format = TitleFlag_CHD;
+        TitleFlags format;
+        const char *suffix = findCompressedISOSuffix(nameStart, fileext, &format);
         title->flags |= format;
 
         // Get file name without the extension
-        int nameLength = (int)((format ? suffix : fileext) - nameStart);
+        int nameLength = (int)((suffix ? suffix : fileext) - nameStart);
         title->name = calloc(sizeof(char), nameLength + 1);
         strncpy(title->name, nameStart, nameLength);
 
