@@ -7,8 +7,6 @@
 
 // GameID code based on https://github.com/CosmicScale/Retro-GEM-PS2-Disc-Launcher
 
-#define VGI_FLASH_FRAMES 3
-
 static uint8_t calculateCRC(const uint8_t *data, int len) {
   uint8_t crc = 0x00;
   for (int i = 0; i < len; i++)
@@ -49,8 +47,7 @@ void uiDrawVisualGameID(GSGLOBAL *gs, const char *gameID, int z) {
     for (int j = 7; j >= 0; j--) {
       int x = xstart + (i * 16 + ((7 - j) * 2));
       int x1 = x + 1;
-      gsKit_prim_sprite(gs, (float)x, (float)ystart, (float)x1, (float)(ystart + height), z,
-                        GS_SETREG_RGBA(0xFF, 0x00, 0xFF, 0x80));
+      gsKit_prim_sprite(gs, (float)x, (float)ystart, (float)x1, (float)(ystart + height), z, GS_SETREG_RGBA(0xFF, 0x00, 0xFF, 0x80));
 
       uint64_t color = ((data[i] >> j) & 1) ? GS_SETREG_RGBA(0x00, 0xFF, 0xFF, 0x80) : GS_SETREG_RGBA(0xFF, 0xFF, 0x00, 0x80);
       gsKit_prim_sprite(gs, (float)x1, (float)ystart, (float)(x1 + 1), (float)(ystart + height), z, color);
@@ -58,23 +55,27 @@ void uiDrawVisualGameID(GSGLOBAL *gs, const char *gameID, int z) {
   }
 }
 
+static void presentFrame(GSGLOBAL *gs) {
+  if (gs->Mode == GS_MODE_DTV_720P) {
+    gsKit_hires_sync(gs);
+    gsKit_hires_flip(gs);
+  } else {
+    gsKit_set_finish(gs);
+    gsKit_queue_exec(gs);
+    gsKit_finish();
+    gsKit_sync_flip(gs);
+  }
+  gsKit_TexManager_nextFrame(gs);
+}
+
 static void renderGameID(GSGLOBAL *gs, const char *gameID, int deinitGSGlobal) {
   int z = 1;
-  for (int frame = 0; frame < VGI_FLASH_FRAMES; frame++) {
-    gsKit_clear(gs, DefaultBlack);
-    uiDrawVisualGameID(gs, gameID, z);
+  gsKit_clear(gs, DefaultBlack);
+  uiDrawVisualGameID(gs, gameID, z);
+  presentFrame(gs);
+  gsKit_clear(gs, DefaultBlack);
+  presentFrame(gs);
 
-    if (gs->Mode == GS_MODE_DTV_720P) {
-      gsKit_hires_sync(gs);
-      gsKit_hires_flip(gs);
-    } else {
-      gsKit_set_finish(gs);
-      gsKit_queue_exec(gs);
-      gsKit_finish();
-      gsKit_sync_flip(gs);
-    }
-    gsKit_TexManager_nextFrame(gs);
-  }
   if (deinitGSGlobal)
     gsKit_deinit_global(gs);
 }

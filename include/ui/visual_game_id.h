@@ -6,7 +6,7 @@
 // Draw Retro GEM visual Game ID into the current frame
 void uiDrawVisualGameID(GSGLOBAL *gs, const char *gameID, int z);
 
-// Clear, draw, and present visual Game ID for a few frames.
+// Clear, draw, and present visual Game ID for one frame
 // Uses gsGlobal when set, otherwise initializes the GS with default video mode
 void uiFlashVisualGameID(const char *gameID);
 
