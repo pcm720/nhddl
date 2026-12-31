@@ -47,11 +47,27 @@ static void setResultError(const char *message) {
   }
 }
 
-static void initMissingEnabledBackends(void) {
+static void initMissingEnabledBackends(int initialScan) {
   DeviceType types[MAX_DEVICE_TYPES];
   int n = getEnabledDeviceTypesArray(types, MAX_DEVICE_TYPES);
+
+  // Enter PSX mode before other backends load modules that its IOP reset would discard.
+  if (initialScan) {
+    for (int i = 0; i < n; i++) {
+      if (types[i] != Device_DVR)
+        continue;
+      int res = loadDeviceModules(Device_DVR);
+      if (res) {
+        setResultError(uiStr(UI_STR_DEVICE_INIT_FAILED));
+        DPRINTF("worker: failed to load DVR modules: %d\n", res);
+        types[i] = Device_None;
+      }
+      break;
+    }
+  }
+
   for (int i = 0; i < n; i++) {
-    if (getBackendDeviceCountByType(types[i]) > 0)
+    if (types[i] == Device_None || getBackendDeviceCountByType(types[i]) > 0)
       continue;
     int r = initBackend(types[i], 0);
     if (r < 0) {
@@ -97,9 +113,10 @@ static void runSaveConfig(void) {
     setResultError(uiStr(UI_STR_CONFIG_SAVE_WRITE));
 }
 
-static void runRescan(int rebuildCache) {
+static void runRescan(WorkerJobType job) {
   removeBackendsDisabledInConfig();
-  initMissingEnabledBackends();
+  initMissingEnabledBackends(job == WorkerJob_InitList);
+  int rebuildCache = job == WorkerJob_RebuildCache;
   int ret = rescanAllBackendDevices(rebuildCache);
   s_result.listChanged = 1;
 
@@ -125,16 +142,14 @@ static void workerThread(void *arg) {
     switch (job) {
     case WorkerJob_InitList:
     case WorkerJob_Rescan:
-      runRescan(0);
+    case WorkerJob_RebuildCache:
+      runRescan(job);
       break;
     case WorkerJob_LoadCover:
       runLoadCover();
       break;
     case WorkerJob_SaveConfig:
       runSaveConfig();
-      break;
-    case WorkerJob_RebuildCache:
-      runRescan(1);
       break;
     case WorkerJob_None:
     default:
