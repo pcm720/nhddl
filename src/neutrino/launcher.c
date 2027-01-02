@@ -123,7 +123,7 @@ __attribute__((noinline, noreturn, section(".text.bram"))) static void launchOnB
 }
 
 // Copy the arguments to BRAM
-static int copyLaunchArgs(int argc, char *argv[]) {
+int copyELFLaunchArgs(int argc, char *argv[]) {
   // PS2SDK buffers reserve space only for 16 arguments and 256 bytes total
   if ((unsigned int)argc > MAX_ARGS)
     return -E2BIG;
@@ -143,12 +143,9 @@ static int copyLaunchArgs(int argc, char *argv[]) {
   return 0;
 }
 
-int launchELF(int argc, char *argv[]) {
-  int res = copyLaunchArgs(argc, argv);
-  if (res)
-    return res;
-
-  int fd = open(argv[0], O_RDONLY);
+__attribute__((noreturn)) void launchELF(void) {
+  int res;
+  int fd = open(launchArgs.argv[0], O_RDONLY);
   if (fd < 0)
     res = fd;
   else {

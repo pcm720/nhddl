@@ -40,6 +40,8 @@ void showOSD(const char *msg, int frames);
 
 const char *getOSDMessage(void);
 
+void uiCleanup(void);
+
 // Reapply getVMode()/getWidescreen()
 void uiApplyDisplaySettings(void);
 

@@ -261,16 +261,18 @@ int uiInit(void) {
 }
 
 void uiCleanup(void) {
+  if (!viewStack)
+    return;
+
   workerStop();
-  if (viewStack) {
-    viewStackDestroy(viewStack);
-    viewStack = NULL;
-  }
+  viewStackDestroy(viewStack);
+  viewStack = NULL;
   mainSceneCleanup();
   closePad();
   fontEnd();
   freeIcons();
   deinitGsGlobal();
+  scaleRestore576pMode();
 }
 
 void uiMain(void) {

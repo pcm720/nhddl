@@ -11,6 +11,7 @@
 #include "neutrino/neutrino.h"
 #include "neutrino/neutrino_arg_defs.h"
 #include "neutrino/neutrino_arg_marshal.h"
+#include "ui/ui_shared.h"
 #include "ui/visual_game_id.h"
 #include <errno.h>
 #include <limits.h>
@@ -38,7 +39,8 @@ static char qbArgument[] = "qb";
 // Neutrino bsdfs values
 #define BSDFS_HDL "hdl"
 
-int launchELF(int argc, char *argv[]);
+int copyELFLaunchArgs(int argc, char *argv[]);
+void launchELF(void) __attribute__((noreturn));
 
 // Appends name=value only when name is not already in the list (CNF entry wins).
 static void overrideArgument(ArgumentList *arguments, const char *name, char *value) {
@@ -247,10 +249,15 @@ int launchTarget(Target *target, ArgumentList *arguments) {
   for (int i = 0; i < argCount; i++)
     DPRINTF("%d: %s\n", i + 1, argv[i]);
 
-  uiFlashVisualGameID(target->id);
-  int res = launchELF(argCount, argv);
+  int res = copyELFLaunchArgs(argCount, argv);
   for (int i = 0; i < argCount; i++)
     free(argv[i]);
   free(argv);
-  return res;
+  if (res)
+    return res;
+
+  uiFlashVisualGameID(target->id);
+  // Shut down the UI and gsKit before launching Neutrino
+  uiCleanup();
+  launchELF();
 }
